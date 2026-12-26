@@ -1,0 +1,54 @@
+# WaveBar: offline model provenance, 22 December 2026
+
+> English companion translation of the project document `MODEL-PROVENANCE.ru.md`, dated 22.12.2026. License and rights statements are preserved as recorded in that document; this translation does not replace the original or the upstream license texts.
+
+Sixteen directions are sufficient for nine languages: one model for each direction between English and the other eight languages. Two models are needed for a pair that does not involve English; for example, French → Chinese requires FR→EN and EN→ZH. The complete catalog totals 1 521 316 605 bytes of archives, excluding the engine. There is no need to download all models in advance.
+
+| Direction | Package version | Bytes | Primary source | Verification value |
+|:--|:--|--:|:--|:--|
+| en→ru | 1.0 | 88386622 | [archive](https://raw.githubusercontent.com/LibreTranslate/LibreTranslate-Models/3d5ca0a2c3c302287339b2944329f767ac1673f4/en_ru.argosmodel) | `sha256:ceae1c379597aa16f1b4d60d8e44563ee26ce8f6338d9288d3e8225c30ba84ba` |
+| ru→en | 1.0 | 83506747 | [archive](https://raw.githubusercontent.com/LibreTranslate/LibreTranslate-Models/3d5ca0a2c3c302287339b2944329f767ac1673f4/ru_en.argosmodel) | `sha256:cfda9fc0b2164a525a9db96d8bfd8f20c15c366fef971462ac5abb29f3feba45` |
+| en→ja | 1.1 | 120470284 | [archive](https://argos-net.com/v1/translate-en_ja-1_1.argosmodel) | `sha256:16300cc4eaa85320520cabcf433b63d01be40ef6966251de72043a083408f716` |
+| ja→en | 1.1 | 117155716 | [archive](https://argos-net.com/v1/translate-ja_en-1_1.argosmodel) | `sha256:623e3477959a815eb0a5ef53e09079ae8f1f9d3bbcd230473baf28c03fb83335` |
+| en→uk | 1.4 | 119889246 | [archive](https://argos-net.com/v1/translate-en_uk-1_4.argosmodel) | `sha256:037ebc690c0f7287bff01b09006f76707d7089134205a91ef3d823a3c73811e3` |
+| uk→en | 1.4 | 98942484 | [archive](https://data.argosopentech.com/argospm/v1/translate-uk_en-1_4.argosmodel) | `sha256:3254424c4196f13a7bd97e13cda008d04d5901cbe20739611e426bbacc131156` |
+| en→pl | 1.1 | 99337861 | [archive](https://argos-net.com/v1/translate-en_pl-1_1.argosmodel) | `sha256:6a6c8c561e5bc4bc66752646b28b89884a0f76bd7b0cf77f71c2334851cc9115` |
+| pl→en | 1.1 | 99577612 | [archive](https://argos-net.com/v1/translate-pl_en-1_1.argosmodel) | `sha256:f29d30ae98efce045f0d901a844db335c58d474cd4ec2134f4aea1757fb7d9f3` |
+| en→de | 1.0 | 87106499 | [archive](https://raw.githubusercontent.com/LibreTranslate/LibreTranslate-Models/3d5ca0a2c3c302287339b2944329f767ac1673f4/en_de.argosmodel) | `sha256:8d9cd82aedd55a37c3ad98668c7e6d6d806e353435a6d288ab541aa660d11473` |
+| de→en | 1.0 | 86704510 | [archive](https://raw.githubusercontent.com/LibreTranslate/LibreTranslate-Models/3d5ca0a2c3c302287339b2944329f767ac1673f4/de_en.argosmodel) | `sha256:bc8b6dab53deda59a1d0c314f43127f20679b009aefef290bd6e9229e14fcc39` |
+| en→zh | 1.0 | 88906802 | [archive](https://raw.githubusercontent.com/LibreTranslate/LibreTranslate-Models/3d5ca0a2c3c302287339b2944329f767ac1673f4/en_zh.argosmodel) | `sha256:1de527e91480d242b5e399ec8ee36b0573e83524bf57febf6edc543527128355` |
+| zh→en | 1.0 | 81917366 | [archive](https://raw.githubusercontent.com/LibreTranslate/LibreTranslate-Models/3d5ca0a2c3c302287339b2944329f767ac1673f4/zh_en.argosmodel) | `sha256:0278ab6c3207ce302a3aba3d3cdfac94cc47f20068c382826f1d110e65602174` |
+| en→es | 1.0 | 87503191 | [archive](https://raw.githubusercontent.com/LibreTranslate/LibreTranslate-Models/3d5ca0a2c3c302287339b2944329f767ac1673f4/en_es.argosmodel) | `sha256:d698d0ef87ad70d5d184b7fa6965905bf4368f09a2bb9ffb165a79bac96af0c4` |
+| es→en | 1.0 | 87381097 | [archive](https://raw.githubusercontent.com/LibreTranslate/LibreTranslate-Models/3d5ca0a2c3c302287339b2944329f767ac1673f4/es_en.argosmodel) | `sha256:1b963aa0e0cb6e5ce874f0aa1a1949a19bc4d762e833532239a8834340f6b378` |
+| en→fr | 1.0 | 87359317 | [archive](https://raw.githubusercontent.com/LibreTranslate/LibreTranslate-Models/3d5ca0a2c3c302287339b2944329f767ac1673f4/en_fr.argosmodel) | `sha256:c1a69b39280b85aa2a84a35e433c08cbe9bf773997909f3a92e562789be1c3cb` |
+| fr→en | 1.0 | 87171251 | [archive](https://raw.githubusercontent.com/LibreTranslate/LibreTranslate-Models/3d5ca0a2c3c302287339b2944329f767ac1673f4/fr_en.argosmodel) | `sha256:4119c11587ce1d6b53d87c6c5a6277a815243a1d52699f28ed0ec9cd44efd997` |
+
+The SHA-256 digest of the original bytes is recorded for all 16 archives. For historical models from LibreTranslate, the complete size and original Git blob IDs from the pinned commit were also checked against the [publisher’s Git tree](https://api.github.com/repos/LibreTranslate/LibreTranslate-Models/git/trees/3d5ca0a2c3c302287339b2944329f767ac1673f4). SHA-256 was measured from the bytes obtained from the primary source or checked against a previously verified distribution; these are **not** publishers’ signatures.
+
+### Provenance and terms
+
+- The version 1.0 archives were released in the [official LibreTranslate repository](https://raw.githubusercontent.com/LibreTranslate/LibreTranslate-Models/3d5ca0a2c3c302287339b2944329f767ac1673f4/README.md), [MIT License, © 2020 UAV4GEO](https://raw.githubusercontent.com/LibreTranslate/LibreTranslate-Models/3d5ca0a2c3c302287339b2944329f767ac1673f4/LICENSE). This is the license of the repository that maintains these files; most of the early ZIP archives do not contain a separate LICENSE file. Retain the full license text and original README of each selected package. The EN↔ZH README names only [UNPC](https://www.un.org/dgacm/en/content/uncorpus), EN↔RU also names OpenSubtitles, and EN↔FR/ES also names ParaCrawl. The EN↔DE README identifies OPUS without a complete list of corpora. The license for model weights does not grant rights to the texts in the underlying corpora; do not distribute the corpora themselves.
+- Historical releases of the [Japanese](https://github.com/argosopentech/argospm-index/commit/85c15764b3316d311a46045e47670c09b11bf907), [Polish](https://github.com/argosopentech/argospm-index/commit/6d8c8f978f7d29206e7ccbe4687d50bc24e651e9), and [Ukrainian](https://github.com/argosopentech/argospm-index/commit/3b75dae97099e44887eb8e7067adf6564bcfdefe) pairs were published by P. J. Finlay / Argos Open Tech. [The author’s clarification](https://community.libretranslate.com/t/model-licenses-for-argos-translate/2442) describes his own work on training and packaging as permissive, CC0, with an exception for noncommercial corpora, particularly QED. Retain the original READMEs and attribution in the archive. The Japanese and Polish READMEs mention CCAligned, WikiMatrix, and Wiktionary/Wiktextract; the Japanese ones also mention OpenSubtitles, and the Polish ones ParaCrawl. The Ukrainian READMEs name OPUS, Wiktionary/Wiktextract, WikiMatrix, and CCAligned. A reference to Stanza in a README does not mean that its weights are needed for line translation.
+- Do not automatically replace pinned versions with current versions: [EN→RU 1.7](https://community.libretranslate.com/t/new-argos-model-en-ru-for-add-argospm-index/311) and EN↔RU 1.9 are associated with QED/TED training corpora. New EN→PL and UK→EN 1.9 use BPE instead of SentencePiece. No claim is made that the legal history of every original training line is complete.
+
+### Verification
+
+For all 16 archives, the ZIP directory, direction and version metadata, original README, and tokenizer/model filenames were read. The catalog selects only `<src>_<dst>/sentencepiece.model`, `model/model.bin`, and `model/shared_vocabulary.txt` (include the unchanged model configuration files required by that version). These are CTranslate2 + SentencePiece data; Python scripts, DLLs, and Stanza models from the archives are not required and are not permitted in the data installer. Synthetic translation and Windows build checks are accounted for separately: a verified format and provenance are not equivalent to quality testing of all 72 routes. The Chinese 1.0 archives record the code `zh`, not a separate guarantee of `zh-Hans`.
+
+Verification used selective HTTP Range requests against the published metadata and READMEs. To obtain missing SHA-256 digests, selected official objects were read in full in the cloud, without execution, installation, or transmission of user texts.
+
+
+## Verified quality variants (v5)
+
+The 16 base archives remain available as a fallback. Two additional variants were verified for v5; they are kept in the separate `translator-v2/quality-v1` folder alongside the base models, without changing packages that are already ready. The first eligible lookup may automatically download the higher-quality variant. If it is unavailable or fails, the base route remains available; quality testing was carried out using synthetic phrases, without song lyrics.
+
+| Direction | Source and version | Archive size | SHA-256 |
+|:--|:--|--:|:--|
+| JA→RU | [Helsinki-NLP Tatoeba-MT 2021-02-18](https://object.pouta.csc.fi/Tatoeba-MT-models/jpn-rus/opus-2021-02-18.zip) | 288 618 087 | `ad601d0959cb408cf02e8c755c02b1dc0e67971ebac88c3b0c9645850617d0f3` |
+| EN→ZH | [Argos 1.9](https://argos-net.com/v1/translate-en_zh-1_9.argosmodel) | 70 743 021 | `433e7c4f034d87fbe2353161e05f18646d7999452f801a4e1f0378522b9850ab` |
+
+- JA→RU: [Helsinki-NLP Tatoeba-Challenge](https://github.com/Helsinki-NLP/Tatoeba-Challenge/tree/master/models/jpn-rus). The original Marian archive contains its own CC BY 4.0 LICENSE; attribution is to Helsinki-NLP / Jörg Tiedemann and project contributors. WaveBar converts the data to CTranslate2 INT8 locally; the original README and LICENSE are retained. The model was compared against JA→EN→RU: direct translation retained the subject and metaphor better in some examples, but made errors involving place and imagery. It does not guarantee literary quality.
+- EN→ZH: [pinned Argos 1.9 index](https://github.com/argosopentech/argospm-index/blob/ff90de60728f7c1338ff6b75974e4c89b2442d22/index.json#L234-L243). The model README specifies [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), Jörg Tiedemann and Santhosh Thottingal (EAMT 2020); the configuration selects Simplified Chinese. In a comparison of 16 synthetic lines × 3 repetitions, the new variant produced Chinese with no English words left over and retained a number of tested negations that the previous variant lost; metaphor errors are still possible.
+- ZH→RU: a separate Tatoeba 2021-05-16 direct model was tested, but it added or lost negation. It is not included in automatic selection. For these pairs, the English intermediate route remains. Unverified models or models considered unsuitable in licensing terms are not included.
+
+Primary attribution, original licenses, and digests are retained for these models. Model adaptations do not grant rights to third-party song lyrics. The original archives and third-party executable components are not included in the public distribution.

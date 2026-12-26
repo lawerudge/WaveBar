@@ -1,0 +1,4 @@
+WaveBar locally prepared model: ja-ru
+Helsinki-NLP OPUS-MT/Tatoeba, Jorg Tiedemann and contributors. CC BY 4.0; converted and quantized to INT8 locally by WaveBar. Original LICENSE and README retained.
+https://github.com/Helsinki-NLP/Tatoeba-Challenge/tree/master/models/jpn-rus
+Archive downloaded unchanged from https://object.pouta.csc.fi/Tatoeba-MT-models/jpn-rus/opus-2021-02-18.zip. WaveBar uses only the model, tokenizer, metadata and notices; see the original README and upstream terms. No training corpus is distributed here.

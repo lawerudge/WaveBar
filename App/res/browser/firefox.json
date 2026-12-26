@@ -1,0 +1,112 @@
+{
+  "manifest_version": 3,
+  "name": "WaveBar Music",
+  "version": "5.5",
+  "version_name": "1.0",
+  "permissions": [
+    "nativeMessaging",
+    "activeTab",
+    "scripting"
+  ],
+  "optional_host_permissions": [
+    "https://*/*"
+  ],
+  "action": {
+    "default_title": "WaveBar \u00b7 \u0432\u043a\u043b\u044e\u0447\u0438\u0442\u044c \u0438\u043b\u0438 \u043e\u0442\u043a\u043b\u044e\u0447\u0438\u0442\u044c \u044d\u0442\u043e\u0442 \u043c\u0443\u0437\u044b\u043a\u0430\u043b\u044c\u043d\u044b\u0439 \u0441\u0430\u0439\u0442"
+  },
+  "background": {
+    "scripts": [
+      "worker.js"
+    ]
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://music.youtube.com/*",
+        "https://music.apple.com/*",
+        "https://soundcloud.com/*",
+        "https://www.soundcloud.com/*",
+        "https://vk.com/*",
+        "https://m.vk.com/*",
+        "https://www.vk.com/*",
+        "https://vk.ru/*",
+        "https://open.spotify.com/*",
+        "https://www.deezer.com/*",
+        "https://music.yandex.ru/*",
+        "https://music.yandex.by/*",
+        "https://music.yandex.kz/*",
+        "https://music.yandex.com/*",
+        "https://music.yandex.uz/*",
+        "https://tidal.com/*",
+        "https://listen.tidal.com/*",
+        "https://play.qobuz.com/*",
+        "https://music.amazon.com/*",
+        "https://music.amazon.co.uk/*",
+        "https://music.amazon.de/*",
+        "https://music.amazon.fr/*",
+        "https://music.amazon.es/*",
+        "https://music.amazon.it/*",
+        "https://music.amazon.ca/*",
+        "https://music.amazon.co.jp/*",
+        "https://music.amazon.in/*",
+        "https://music.amazon.com.au/*",
+        "https://y.qq.com/*",
+        "https://music.163.com/*",
+        "https://music.line.me/*",
+        "https://zvuk.com/*"
+      ],
+      "run_at": "document_start",
+      "world": "ISOLATED",
+      "js": [
+        "relay.js"
+      ]
+    },
+    {
+      "matches": [
+        "https://music.youtube.com/*",
+        "https://music.apple.com/*",
+        "https://soundcloud.com/*",
+        "https://www.soundcloud.com/*",
+        "https://vk.com/*",
+        "https://m.vk.com/*",
+        "https://www.vk.com/*",
+        "https://vk.ru/*",
+        "https://open.spotify.com/*",
+        "https://www.deezer.com/*",
+        "https://music.yandex.ru/*",
+        "https://music.yandex.by/*",
+        "https://music.yandex.kz/*",
+        "https://music.yandex.com/*",
+        "https://music.yandex.uz/*",
+        "https://tidal.com/*",
+        "https://listen.tidal.com/*",
+        "https://play.qobuz.com/*",
+        "https://music.amazon.com/*",
+        "https://music.amazon.co.uk/*",
+        "https://music.amazon.de/*",
+        "https://music.amazon.fr/*",
+        "https://music.amazon.es/*",
+        "https://music.amazon.it/*",
+        "https://music.amazon.ca/*",
+        "https://music.amazon.co.jp/*",
+        "https://music.amazon.in/*",
+        "https://music.amazon.com.au/*",
+        "https://y.qq.com/*",
+        "https://music.163.com/*",
+        "https://music.line.me/*",
+        "https://zvuk.com/*"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "js": [
+        "player.js"
+      ]
+    }
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "music@wavebar.local",
+      "strict_min_version": "128.0"
+    }
+  }
+}

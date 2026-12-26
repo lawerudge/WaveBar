@@ -1,0 +1,2 @@
+pair	bytes	algorithm	pinned archive digest	URL	attribution	provenance
+ja-ru	288618087	sha256	ad601d0959cb408cf02e8c755c02b1dc0e67971ebac88c3b0c9645850617d0f3	https://object.pouta.csc.fi/Tatoeba-MT-models/jpn-rus/opus-2021-02-18.zip	Helsinki-NLP OPUS-MT/Tatoeba, Jorg Tiedemann and contributors. CC BY 4.0; converted and quantized to INT8 locally by WaveBar. Original LICENSE and README retained.	https://github.com/Helsinki-NLP/Tatoeba-Challenge/tree/master/models/jpn-rus

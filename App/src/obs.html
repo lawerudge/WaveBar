@@ -1,0 +1,50 @@
+<!doctype html>
+<meta charset="UTF-8">
+<title>WaveBar</title>
+<style>
+html,body{background:transparent;margin:0;overflow:hidden;width:100%;height:100%}
+canvas{display:block;width:100%;height:100%;object-fit:contain;object-position:left center}
+</style>
+<canvas width="1000" height="96"></canvas>
+<script>
+const canvas = document.querySelector("canvas");
+const ctx = canvas.getContext("2d");
+const clear = () => ctx.clearRect(0,0,canvas.width,canvas.height);
+async function watch() {
+  const response = await fetch("frames", {cache:"no-store"});
+  if (!response.ok) throw Error();
+  const reader = response.body.getReader();
+  let bytes = new Uint8Array(0);
+  async function take(size) {
+    const out = new Uint8ClampedArray(size);
+    for (let i=0; i<size;) {
+      if (!bytes.length) {
+        const part = await reader.read();
+        if (part.done) throw Error();
+        bytes = part.value;
+      }
+      const n = Math.min(size-i,bytes.length);
+      out.set(bytes.subarray(0,n),i);
+      bytes = bytes.subarray(n);
+      i+=n;
+    }
+    return out;
+  }
+  try {
+    while (true) {
+      const w = new DataView((await take(4)).buffer).getUint32(0,true);
+      if (w===0xffffffff) continue;
+      if (w>canvas.width) throw Error();
+      if (!w) { clear(); continue; }
+      const pixels = await take(w*canvas.height*4);
+      clear();
+      ctx.putImageData(new ImageData(pixels,w,canvas.height),0,0);
+    }
+  } finally { await reader.cancel(); }
+}
+async function connect() {
+  try { await watch(); }
+  catch { clear(); setTimeout(connect,1500); }
+}
+connect();
+</script>

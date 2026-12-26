@@ -1,0 +1,14 @@
+* text=auto eol=lf
+# The source archive manifest covers the original bytes, including CRLF.
+App/** -text !eol
+Uninstaller/** -text !eol
+BUILD.md -text !eol
+PORTABLE-FILES.txt -text !eol
+SOURCE-SHA256.txt -text !eol
+LICENSE -text !eol
+legal/** -text !eol
+*.png binary
+*.ico binary
+*.ttf binary
+*.mp4 binary
+*.bgra binary

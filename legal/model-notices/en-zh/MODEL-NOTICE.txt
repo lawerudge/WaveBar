@@ -1,0 +1,4 @@
+WaveBar locally prepared model: en-zh
+Argos Open Tech 1.9; original OPUS-MT model CC BY 4.0, Jörg Tiedemann and Santhosh Thottingal (EAMT 2020); original README retained; https://creativecommons.org/licenses/by/4.0/
+https://github.com/argosopentech/argospm-index/blob/ff90de60728f7c1338ff6b75974e4c89b2442d22/index.json#L234-L243
+Archive downloaded unchanged from https://argos-net.com/v1/translate-en_zh-1_9.argosmodel. WaveBar uses only the model, tokenizer, metadata and notices; see the original README and upstream terms. No training corpus is distributed here.

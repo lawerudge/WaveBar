@@ -1,0 +1,112 @@
+<p align="center">
+  <a href="./README.md">English</a> · <a href="./README.ru.md">Русский</a> · <strong>简体中文</strong>
+</p>
+
+<p align="center"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/readme/hero-zh-dark.webp">
+  <source media="(prefers-color-scheme: light)" srcset="./docs/assets/readme/hero-zh-light.webp">
+  <img src="./docs/assets/readme/hero-zh-dark.webp" width="100%" alt="WaveBar 的播放卡片与任务栏同步歌词. 每首歌，都有自己的色彩。">
+</picture></p>
+
+<p align="center"><strong>在 Windows 任务栏上看同步歌词和译文，随手控制音乐播放。</strong></p>
+
+<p align="center">
+  <a href="https://github.com/lawerudge/WaveBar/releases"><strong>版本发布</strong></a> · <a href="#wavebar-start">快速上手</a> · <a href="https://github.com/lawerudge/WaveBar/issues">反馈问题</a>
+</p>
+
+**Windows 10 / 11 x64** · 水平任务栏 · 便携版 ZIP · 免费使用 · [GPL-3.0-or-later](./LICENSE)
+
+## WaveBar 使用示例
+
+<img src="./docs/assets/readme/guided-preview.webp" width="100%" alt="WaveBar 的播放卡片与任务栏同步歌词">
+
+<sub>虚构曲目与原创封面。18 秒无声循环预览。</sub>
+
+[观看无声 MP4](./docs/assets/readme/guided-preview.mp4)
+
+## 从封面到歌词
+
+<table>
+<tr><td width="46%"><img src="./docs/assets/readme/track-1.webp" width="100%" alt="从封面取色"></td><td width="54%"><sub>曲目 01</sub><h3>从封面取色</h3><p>让小组件的强调色与专辑封面呼应，也可以固定为自己喜欢的颜色。</p></td></tr>
+<tr><td width="54%"><sub>曲目 02</sub><h3>逐词跟唱</h3><p>歌词包含逐词时间戳时，Word Sync 会逐词高亮。只有逐行时间戳时，可以按行显示，也可以使用估算的逐词时间。</p></td><td width="46%"><img src="./docs/assets/readme/track-2.webp" width="100%" alt="逐词跟唱"></td></tr>
+<tr><td width="46%"><img src="./docs/assets/readme/track-3.webp" width="100%" alt="原文与译文同屏"></td><td width="54%"><sub>曲目 03</sub><h3>原文与译文同屏</h3><p>译文显示在原文下方。本地翻译需要单独下载语言模型，并安装 Microsoft Visual C++ Runtime x64。</p></td></tr>
+<tr><td width="54%"><sub>曲目 04</sub><h3>为不同屏幕保存配置</h3><p>将字体、封面形状和小组件宽度保存为配置。可选择 13 种内置字体，也可导入自己的字体。</p></td><td width="46%"><img src="./docs/assets/readme/track-4.webp" width="100%" alt="为不同屏幕保存配置"></td></tr>
+<tr><td width="46%"><img src="./docs/assets/readme/track-5.webp" width="100%" alt="悬停即可控制播放"></td><td width="54%"><sub>曲目 05</sub><h3>悬停即可控制播放</h3><p>将鼠标悬停在小组件上即可打开播放卡片，无需切换窗口便能暂停、切歌或调节音量。可用功能取决于播放器。</p></td></tr>
+<tr><td width="54%"><sub>曲目 06</sub><h3>游戏和直播中的歌词</h3><p>游戏建议使用无边框窗口；独占全屏的支持情况取决于游戏。OBS 可仅显示小组件画面，不含音频。</p></td><td width="46%"><img src="./docs/assets/readme/track-6.webp" width="100%" alt="游戏和直播中的歌词"></td></tr>
+</table>
+
+## 小组件样式
+
+<table>
+<tr><td width="50%"><img src="./docs/assets/readme/look-1.webp" width="100%" alt="飘雪"><br><strong>飘雪</strong><br><sub>圆形 · Lora</sub></td><td width="50%"><img src="./docs/assets/readme/look-2.webp" width="100%" alt="像素字体"><br><strong>像素字体</strong><br><sub>方形 · Pixelify Sans · 均衡器</sub></td></tr>
+<tr><td width="50%"><img src="./docs/assets/readme/look-3.webp" width="100%" alt="万圣节"><br><strong>万圣节</strong><br><sub>方形 · Russo One</sub></td><td width="50%"><img src="./docs/assets/readme/look-4.webp" width="100%" alt="卡拉 OK"><br><strong>卡拉 OK</strong><br><sub>圆角方形 · Rubik · 均衡器</sub></td></tr>
+<tr><td width="50%"><img src="./docs/assets/readme/look-5.webp" width="100%" alt="极光"><br><strong>极光</strong><br><sub>圆形 · Cuprum</sub></td><td width="50%"><img src="./docs/assets/readme/look-6.webp" width="100%" alt="单词 · 浅色"><br><strong>单词 · 浅色</strong><br><sub>圆角方形 · Rubik</sub></td></tr>
+</table>
+
+## 任务栏位置
+
+可将小组件放在任务栏左侧或右侧。
+
+<table><tr><td width="50%"><img src="./docs/assets/readme/edge-1.webp" width="100%" alt="左侧"><br><strong>左侧</strong></td><td width="50%"><img src="./docs/assets/readme/edge-2.webp" width="100%" alt="右侧"><br><strong>右侧</strong></td></tr></table>
+
+## 支持的播放器
+
+使用网页播放器时需要 WaveBar Music 扩展。你可以使用 Spotify、Apple Music 等兼容的桌面应用，也可以在支持的网站（如 YouTube Music）上播放。QQ 音乐和网易云音乐目前仅实验性支持网页版。
+
+英文指南　[浏览器](./docs/browser-extension.md) · [翻译](./docs/translation.md) · [OBS](./docs/obs.md) · [隐私](./docs/privacy.md) · [常见问题排查](./docs/troubleshooting.md)
+
+<a name="wavebar-start"></a>
+
+## 快速上手
+
+版本发布后，请打开本仓库的 [**Releases**](https://github.com/lawerudge/WaveBar/releases) 页面，在 **Assets** 中选择 **WaveBar-1.0-Portable.zip**。标有 **Source code** 的压缩包供开发者使用。
+
+1. 保存 ZIP 文件，在下载目录中打开 PowerShell。运行以下命令，将结果与同一版本的 `SHA256SUMS.txt` 中该 ZIP 文件的校验值进行比较。
+
+   ```powershell
+   Get-FileHash -Algorithm SHA256 -LiteralPath '.\WaveBar-1.0-Portable.zip'
+   ```
+
+2. 如果校验值不同，请停止操作。主程序和卸载工具均未进行数字签名，Windows 可能会显示警告。校验值相符只能说明文件内容一致，无法验证发布者身份。请保持 Windows 安全防护功能开启。
+3. 等待语言包下载完成，然后退出正在运行的 WaveBar。将 **整个 ZIP 压缩包** 解压到一个有写入权限的新文件夹。
+4. 运行 `WaveBar-1.0.exe`，用兼容的播放器播放歌曲，再通过系统托盘图标打开设置。请保留解压后的完整目录结构。
+
+**检查更新。** 打开设置时，WaveBar 会在后台检查 [GitHub 上的版本](https://github.com/lawerudge/WaveBar/releases)。如果有新的稳定版，侧栏反馈按钮上方会显示「有可用更新」。点击即可前往对应的发布页面。也可以在「应用」中点击「检查更新」。请下载完整的便携版 ZIP 并解压到新文件夹。
+
+## 常见问题
+
+<details>
+<summary>如何连接网页播放器？</summary>
+
+在「连接」中选择浏览器，按照 WaveBar Music 指南操作。在浏览器中检查扩展程序请求的权限，然后刷新正在播放音乐的标签页。
+
+</details>
+
+<details>
+<summary>为什么没有显示歌词？</summary>
+
+请先核对歌名和歌手，再从播放卡片重新搜索。也可以导入带时间戳的 LRC 或 SRT 文件。部分歌曲没有同步歌词。
+
+</details>
+
+<details>
+<summary>哪些数据会发送到网络？</summary>
+
+在线搜索歌词时，服务提供方可能会收到歌名、歌手、专辑和歌曲时长。准备好的本地模型在电脑上运行。只有在你单独启用 MyMemory 作为备用翻译服务后，在线歌词中尚未翻译的片段及语言代码才可能发送给该服务。自行导入的本地歌词不会通过此功能发送。
+
+</details>
+
+<details>
+<summary>如何更新或卸载？</summary>
+
+更新时，请退出 WaveBar，将新版本解压到另一个文件夹。如果路径发生变化，可能需要重新连接浏览器并配置开机启动。卸载时，请先退出应用，再运行其目录中的 `Uninstall.exe`。默认保留已下载的模型和各版本共用的个人设置。部分设置和缓存存放在便携版文件夹之外。
+
+</details>
+
+## 源代码与反馈
+
+[构建说明（英文）](./BUILD.md) · [更新日志（英文）](./CHANGELOG.md) · [许可证原文](./LICENSE) · [中文许可与署名说明](./legal/Chinese/README.md)
+
+便携版中的 `Source/WaveBar-1.0-Source.zip` 包含主程序和卸载工具的源代码。WaveBar 源代码采用 GPL-3.0-or-later 许可证。小组件的定位方式和部分设计参考了 ferloom 的 [BatteryHub](https://github.com/ferloom/Wireless-Device-Battery-Monitor) 项目。字体、库、模型和服务商标各有适用条款。
+
+如需[反馈问题](https://github.com/lawerudge/WaveBar/issues)，请提供 Windows 和 WaveBar 的版本、播放器名称及复现步骤。提交前请移除个人信息和 OBS 专用链接。如果 WaveBar 对你有帮助，欢迎为项目点一颗星。
