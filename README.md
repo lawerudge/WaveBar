@@ -10,8 +10,10 @@
 
 <p align="center"><strong>Synced lyrics, translations and playback controls on the Windows taskbar.</strong></p>
 
+<p align="center"><strong><a href="https://github.com/lawerudge/WaveBar/releases/download/v1.1.0/WaveBar-1.1-Portable.zip">Download WaveBar 1.1 for Windows (portable)</a></strong></p>
+
 <p align="center">
-  <a href="https://github.com/lawerudge/WaveBar/releases"><strong>Releases</strong></a> · <a href="#wavebar-start">Quick start</a> · <a href="https://github.com/lawerudge/WaveBar/issues">Report a problem</a>
+  <a href="https://github.com/lawerudge/WaveBar/releases">All releases</a> · <a href="#wavebar-start">Quick start</a> · <a href="https://github.com/lawerudge/WaveBar/issues">Report a problem</a>
 </p>
 
 **Windows 10 / 11 x64** · Horizontal taskbar · Portable ZIP · Free to use · [GPL-3.0-or-later](./LICENSE)
@@ -59,19 +61,13 @@ Browser players need the WaveBar Music extension. Depending on your player, you 
 
 ## Get started
 
-Open this repository’s [**Releases**](https://github.com/lawerudge/WaveBar/releases) section. Once version 1.1 is published, under **Assets** choose **WaveBar-1.1-Portable.zip**. The files labelled **Source code** are for developers.
+1. [Download the portable ZIP](https://github.com/lawerudge/WaveBar/releases/download/v1.1.0/WaveBar-1.1-Portable.zip).
+2. Extract **all files** to a new folder. If WaveBar is already running, let its downloads finish and close it first.
+3. Open `WaveBar.exe`, play music in a compatible player and use the WaveBar icon in the system tray to open settings.
 
-1. Save the ZIP and open PowerShell in the download folder. Compare the output below with the entry for that ZIP in the release’s `SHA256SUMS.txt`.
+No installer is needed. Windows may show an unsigned publisher warning; download only from the official release and keep Windows protection enabled. [Download verification and detailed guide](./docs/installation.md).
 
-   ```powershell
-   Get-FileHash -Algorithm SHA256 -LiteralPath '.\WaveBar-1.1-Portable.zip'
-   ```
-
-2. If the hashes differ, stop. The Windows executables are not Authenticode-signed, so Windows may show a warning. A matching hash checks file integrity but does not verify the publisher. Signed update manifests use a separate publisher key. Keep Windows security protections enabled.
-3. Wait for any language downloads to finish, then close any running copy of WaveBar. Extract the **whole ZIP** to a new folder you can write to.
-4. Run `WaveBar.exe`, play a song in a compatible player and open settings from the system tray icon. Keep the extracted files together.
-
-**Updates.** WaveBar checks [GitHub Releases](https://github.com/lawerudge/WaveBar/releases) in the background when it starts. To check now, click the version card above Feedback. If a newer stable release is available with valid signed update metadata and a matching installation receipt, review its version, download size and notes. Confirm **Update and restart** to download and install it. A check alone never replaces files. To move from 1.0 to 1.1, download the full ZIP and extract it into a new folder.
+**Updates.** WaveBar checks for updates automatically at startup. Click the version number above Feedback to check manually. A new stable version is installed only after signature verification and your confirmation. Upgrading from 1.0? Download and extract the complete 1.1 ZIP into a new folder.
 
 ## Common questions
 
@@ -106,7 +102,7 @@ OBS starts without lyrics until you acknowledge its warning for the current enab
 <details>
 <summary>How do I update or remove WaveBar?</summary>
 
-To migrate from 1.0, close WaveBar and extract the complete 1.1 ZIP into a new folder. Reconfigure browser integration and autostart if the path changed. Your old folder is not deleted. From a verified official 1.1 installation, an approved signed update keeps the existing path and preserves local models and personal files. To remove it, close the app and run `Uninstall.exe` from its folder. Downloaded models and shared personal settings are kept by default. Some settings and caches live outside the portable folder.
+Verified official 1.1 installations support in-place updates; local models and personal files are kept. If you move from 1.0, your old folder remains; reconnect the browser and autostart if the path changed. To uninstall, close WaveBar and run `Uninstall.exe` from its folder. Models and shared personal settings are kept by default; some settings and caches live outside the app folder. [Detailed guide](./docs/installation.md).
 
 </details>
 

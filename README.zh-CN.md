@@ -10,8 +10,10 @@
 
 <p align="center"><strong>在 Windows 任务栏上看同步歌词和译文，随手控制音乐播放。</strong></p>
 
+<p align="center"><strong><a href="https://github.com/lawerudge/WaveBar/releases/download/v1.1.0/WaveBar-1.1-Portable.zip">下载 WaveBar 1.1（Windows 便携版）</a></strong></p>
+
 <p align="center">
-  <a href="https://github.com/lawerudge/WaveBar/releases"><strong>版本发布</strong></a> · <a href="#wavebar-start">快速上手</a> · <a href="https://github.com/lawerudge/WaveBar/issues">反馈问题</a>
+  <a href="https://github.com/lawerudge/WaveBar/releases">所有版本</a> · <a href="#wavebar-start">快速上手</a> · <a href="https://github.com/lawerudge/WaveBar/issues">反馈问题</a>
 </p>
 
 **Windows 10 / 11 x64** · 水平任务栏 · 便携版 ZIP · 免费使用 · [GPL-3.0-or-later](./LICENSE)
@@ -59,19 +61,13 @@
 
 ## 快速上手
 
-1.1 版本发布后，请打开本仓库的 [**Releases**](https://github.com/lawerudge/WaveBar/releases) 页面，在 **Assets** 中选择 **WaveBar-1.1-Portable.zip**。标有 **Source code** 的压缩包供开发者使用。
+1. [下载 WaveBar 便携版 ZIP 压缩包](https://github.com/lawerudge/WaveBar/releases/download/v1.1.0/WaveBar-1.1-Portable.zip)。
+2. 将**所有文件**解压到新文件夹。如果 WaveBar 已在运行，请等待下载完成后退出。
+3. 双击 `WaveBar.exe`，用兼容的播放器播放音乐，再点击任务栏通知区域的 WaveBar 图标打开设置。
 
-1. 保存 ZIP 文件，在下载目录中打开 PowerShell。运行以下命令，将结果与同一版本的 `SHA256SUMS.txt` 中该 ZIP 文件的校验值进行比较。
+无需安装。Windows 可能提示发布者未签名；请仅从官方发行版下载，并保持 Windows 安全防护开启。[下载校验与详细指南（英文）](./docs/installation.md)。
 
-   ```powershell
-   Get-FileHash -Algorithm SHA256 -LiteralPath '.\WaveBar-1.1-Portable.zip'
-   ```
-
-2. 如果校验值不同，请停止操作。Windows 可执行文件没有 Authenticode 数字签名，Windows 可能会显示警告。校验值相符只能说明文件内容一致，无法验证发布者身份。更新清单使用独立的发布者密钥进行签名。请保持 Windows 安全防护功能开启。
-3. 等待语言包下载完成，然后退出正在运行的 WaveBar。将 **整个 ZIP 压缩包** 解压到一个有写入权限的新文件夹。
-4. 运行 `WaveBar.exe`，用兼容的播放器播放歌曲，再通过系统托盘图标打开设置。请保留解压后的完整目录结构。
-
-**检查更新。** WaveBar 启动时会在后台检查 [GitHub 上的版本](https://github.com/lawerudge/WaveBar/releases)。如需手动检查，请点击侧栏反馈按钮上方的版本卡片。若有新的稳定版、签名更新信息验证通过且当前安装清单相符，请查看版本号、下载大小和更新说明。确认更新并重启后才会下载和安装；仅检查更新不会替换文件。从 1.0 升级到 1.1 时，请下载完整的 ZIP 文件并解压到新文件夹。
+**更新。** WaveBar 启动时会自动检查更新。点击「反馈」上方的版本号即可手动检查。新稳定版只有通过签名校验并获得你的确认后才会安装。从 1.0 升级到 1.1 时，请下载完整 ZIP 并解压到新文件夹。
 
 ## 常见问题
 
@@ -106,7 +102,7 @@
 <details>
 <summary>如何更新或卸载？</summary>
 
-从 1.0 升级时，请退出 WaveBar，将完整的 1.1 ZIP 解压到新文件夹。如果路径发生变化，请重新连接浏览器并配置开机启动。旧文件夹不会被删除。对于经过验证的官方 1.1 安装，确认并验证签名后的更新会保留现有路径、本地模型和个人文件。卸载时，请先退出应用，再运行其目录中的 `Uninstall.exe`。默认保留已下载的模型和各版本共用的个人设置。部分设置和缓存存放在便携版文件夹之外。
+经过验证的官方 1.1 安装支持原目录更新，保留本地模型和个人文件。从 1.0 升级时，旧文件夹不会被删除；路径发生变化时请重新连接浏览器、配置开机启动。卸载时退出 WaveBar，再运行其目录中的 `Uninstall.exe`。默认保留本地模型和共用个人设置；部分设置与缓存位于程序文件夹之外。[详细指南（英文）](./docs/installation.md)。
 
 </details>
 

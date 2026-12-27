@@ -10,7 +10,9 @@
 
 ## Run WaveBar
 
-1. Download the complete portable ZIP from [GitHub Releases](https://github.com/lawerudge/WaveBar/releases) when available. Compare its SHA-256 with the published checksum.
+1. Download the complete portable ZIP from [GitHub Releases](https://github.com/lawerudge/WaveBar/releases).
+
+   Optional: [Check the download](#check-the-download) to verify its integrity.
 2. Close any running copy of WaveBar and wait for active language-package preparation to finish.
 3. Extract the entire archive to a writable local folder. Do not launch the executable directly from the ZIP viewer or copy it away from its accompanying files.
 4. Launch WaveBar.exe, start a song and open settings from the tray icon.
