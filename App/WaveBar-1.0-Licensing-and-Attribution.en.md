@@ -49,3 +49,21 @@ Documentation and licenses are in Docs. The built-in model installer uses approv
 - `THIRD-PARTY-NOTICES.txt`: existing English offline translation-pack notice, unchanged.
 - `MODEL-CATALOG.tsv`, `MODEL-CATALOG-QUALITY.tsv`, and `model-notices/`: existing English source records, pinned archives, notices and available original CC BY 4.0 license, unchanged. See `WaveBar-1.0-Model-Provenance.en.md` and the retained original `MODEL-PROVENANCE.ru.md` for the full documented provenance and its limits.
 - `WaveBar-1.0-Player-Icons-Notices.txt`: unchanged English player-mark notice.
+
+## Native runtime notices and corresponding source availability
+
+The Windows executable contains compiled Rust standard-library code and MinGW-w64 runtime/startup code in addition to Cargo dependencies. These are not just source-build tools. The original, unmodified native-runtime notices are supplied separately. The Rust copyright inventory and Rust MIT/Apache texts cover Rust standard-library code; the MinGW-w64 runtime notice covers its linked runtime portions. The GCC Runtime Library Exception and LLVM exception are supplemental notices about compiler/runtime-generated components; their inclusion does not claim that the full GCC/LLVM toolchains, every library named in them, or any Windows SDK is redistributed. The Windows system libraries remain separate. See the accompanying six exact files.
+
+- Rust compiler/standard library release 1.100.1, commit 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf: https://github.com/rust-lang/rust/tree/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library — exact source component from Rust's release manifest: https://static.rust-lang.org/dist/2026-11-27/rust-src-1.100.1.tar.xz (SHA-256 7fa2b6310c255785f6567c5745b38a7c75070703f777d0c8c53a867019b31128). Original notices: https://rust-lang.org/policies/licenses/.
+- MinGW-w64 runtime notices: https://github.com/mingw-w64/mingw-w64/blob/master/COPYING.MinGW-w64-runtime.txt. Runtime toolchain release used: llvm-mingw 20261215, x86_64 msvcrt variant: https://github.com/mstorsjo/llvm-mingw/releases/tag/20261215. Retain the matching upstream source/build recipe for that release; the upstream current branch is not a substitute for exact release source if exact corresponding source is required.
+- Cargo dependency source: WaveBar-1.1-Windows-Crate-Sources.zip (SHA-256 dcfacb1dadccf3b2aec2ad0678273648e662159ae4972b9e67e8f861edf8a4b3) contains the 67 exact original registry packages matched to the reviewed R2 production Windows compiler-artifact inventory and Cargo.lock. Each archive preserves its own notices and terms. Build-only dependencies are included out of caution; this is not a claim that every one of the 67 is statically linked at run time.
+
+For corresponding source of the matching binary, the source ZIP (WaveBar-1.1-Source.zip) includes the application, updater, uninstaller, build scripts and original notices; the dependency supplement is a separate source-only release asset, not an installed file. Keep both alongside the binary on https://github.com/lawerudge/WaveBar/releases at equivalent no-charge access. See GNU GPLv3 sections 1 and 6(d): https://www.gnu.org/licenses/gpl-3.0.html#section6. The distributor must ensure continued corresponding-source availability as required; a lockfile or license inventory alone is not source. When changing the actual build, recheck its exact compiled registry set and native runtime source/notice obligations before publishing. The supplement is not downloaded by the application and is not included in the installed or signed update payload. None of these notices grants rights to third-party music, player trademarks, or provider data; their separate rights and terms remain unchanged.
+
+Original runtime notices in this source tree:
+- [Apache-2.0.txt](runtime-notices/Apache-2.0.txt)
+- [GCC-Runtime-Library-Exception-3.1.txt](runtime-notices/GCC-Runtime-Library-Exception-3.1.txt)
+- [LLVM-Exception.txt](runtime-notices/LLVM-Exception.txt)
+- [MinGW-w64-Runtime.txt](runtime-notices/MinGW-w64-Runtime.txt)
+- [Rust-MIT.txt](runtime-notices/Rust-MIT.txt)
+- [Rust-Standard-Library-Copyright.html](runtime-notices/Rust-Standard-Library-Copyright.html)

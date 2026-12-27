@@ -653,6 +653,7 @@ fn native_c_opening_survives_real_delayed_message_dispatch_on_both_lists(){unsaf
         GetComboBoxInfo(combo,&mut info).unwrap();let list=info.hwndList;
         let before=send(combo,CB_GETCURSEL,WPARAM(0),LPARAM(0)).0;
         for mode in [0,1,2]{
+            let _capture=frame::timing_probe::begin();
             let _=windows::Win32::UI::Input::KeyboardAndMouse::SetFocus(Some(combo));
             pump(Duration::from_millis(30),&mut nothing);
             // Real closed ComboBox's native mouse messages and F4, or a
@@ -671,7 +672,7 @@ fn native_c_opening_survives_real_delayed_message_dispatch_on_both_lists(){unsaf
                     std::thread::sleep(Duration::from_millis(250));
                 }
             }
-            let mut phases=Vec::new();let mut phase_times=Vec::new();let mut geometry=None;
+            let mut phases=Vec::new();let mut phase_times=Vec::new();let mut app_times=Vec::new();let mut geometry=None;
             let mut record=||{
                 if let Some(s)=session(list).filter(|_|IsWindowVisible(list).as_bool()){
                     if s.opening.epoch.is_some(){
@@ -679,7 +680,7 @@ fn native_c_opening_survives_real_delayed_message_dispatch_on_both_lists(){unsaf
                         let mut r=RECT::default();GetWindowRect(list,&mut r).unwrap();
                         let g=(r.left,r.top,r.right,r.bottom);
                         if let Some(old)=geometry{assert_eq!(old,g,"popup moved during reveal");}else{geometry=Some(g);}
-                        if phases.last().is_none_or(|p:&f64|(*p-phase).abs()>1e-9){phases.push(phase);phase_times.push(Instant::now());}
+                        if phases.last().is_none_or(|p:&f64|(*p-phase).abs()>1e-9){phases.push(phase);phase_times.push(Instant::now());app_times.push(s.opening.last_progress.expect("accepted app timestamp"));}
                     }
                 }
             };
@@ -703,9 +704,28 @@ fn native_c_opening_survives_real_delayed_message_dispatch_on_both_lists(){unsaf
                     prev=p;height=rows;
                 }
                 assert_eq!(height,final_session.m.h);
-                if mode!=2&&phases.first()==Some(&0.)&&phase_times.windows(2).all(|pair|pair[1]-pair[0]<=Duration::from_millis(60)){
-                    let actual=*phase_times.last().unwrap()-phase_times[0];
-                    assert!((Duration::from_millis(180)..=Duration::from_millis(280)).contains(&actual),"no-stall C duration {actual:?}");
+                if mode!=2 {
+                    let samples=frame::timing_probe::frames(list,final_session.start);
+                    let first=samples.iter().find(|x|x.phase==0.).expect("initial visible-window ULW");
+                    let last=samples.iter().find(|x|x.phase==1.).expect("complete visible-window ULW");
+                    let ink=samples.iter().find(|x|x.rows>0).expect("first drawn pixels");
+                    assert!(first.rows==0 && last.rows==final_session.m.h && ink.rows>0 && samples.len()>=4);
+                    let os=last.at-first.at;let visible=last.at-ink.at;
+                    let raw=*phase_times.last().unwrap()-phase_times[0];
+                    let raw_eligible=phases.first()==Some(&0.)&&phase_times.windows(2).all(|p|p[1]-p[0]<=Duration::from_millis(60));
+                    let target=Duration::from_millis(180)..=Duration::from_millis(280);
+                    let os_eligible=samples.iter().take_while(|x|x.at<=last.at).collect::<Vec<_>>().windows(2)
+                        .all(|p|p[1].at-p[0].at<=Duration::from_millis(60));
+                    let app=*app_times.last().unwrap()-app_times[0];
+                    println!("FRAME_TIMING mode={} profile={} observer_us={} app_us={} os_us={} ink_us={} raw_eligible={} raw_ok={} os_eligible={} os_ok={} rows={} first_ink_rows={}",
+                        mode,final_session.profile,raw.as_micros(),app.as_micros(),os.as_micros(),visible.as_micros(),raw_eligible,target.contains(&raw),os_eligible,target.contains(&os),last.rows,ink.rows);
+                    // The dispatch observer can timestamp the zero phase late, shortening this
+                    // interval. Keep its independent verdict above, but enforce the unchanged
+                    // 180..280ms contract against the actual successful zero/full submissions.
+                    if os_eligible {assert!(target.contains(&os),"no-stall OS-accepted C duration {os:?}");}
+                    if phases.first()==Some(&0.) {
+                        assert!(app.abs_diff(os)<Duration::from_millis(5),"accepted app/OS timestamps differ: {app:?}/{os:?}");
+                    }
                 }
             }
             send(combo,WM_KEYDOWN,WPARAM(0x1b),LPARAM(0));

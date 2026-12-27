@@ -1,0 +1,23 @@
+WaveBar offline translation pack: source and redistribution information
+
+This directory was prepared on this computer by downloading fixed versions from their publishers. The WaveBar public application does not mirror those third-party binaries. Preserve these files and the original notices when copying an app.
+
+Python 3.14.11: Python Software Foundation, PSF License and third-party notices in LICENSE.txt; https://www.python.org/downloads/release/python-31411/
+CTranslate2 4.9.4: OpenNMT, MIT; https://github.com/OpenNMT/CTranslate2/tree/v4.9.4
+SentencePiece 0.2.3: Google, Apache-2.0; https://github.com/google/sentencepiece/tree/v0.2.3
+NumPy 2.5.5: The NumPy Developers, BSD-3-Clause and embedded dependency licenses in packages/numpy-2.5.5.dist-info/licenses; https://numpy.org/
+PyYAML 6.0.5: MIT; packages/pyyaml-6.0.5.dist-info/licenses; https://pyyaml.org/
+The original Windows wheels contain separately licensed third-party runtimes (Microsoft Visual C++, Intel OpenMP/oneMKL, oneDNN and NVIDIA libraries in the vendor build). The CPU worker does not use a GPU. These components are not licensed by the CTranslate2 MIT grant. Microsoft's installed VC++ runtime is checked; WaveBar does not install it or redistribute a renamed DLL. https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist/
+
+Historical English model edges (FR/DE/ES/RU/ZH and reverses): original packages in LibreTranslate/LibreTranslate-Models, commit 3d5ca0a2c3c302287339b2944329f767ac1673f4; repository MIT, Copyright (c) 2020 UAV4GEO. https://github.com/LibreTranslate/LibreTranslate-Models/tree/3d5ca0a2c3c302287339b2944329f767ac1673f4
+Other English edges (JA/PL/UK and reverses): historical first-party Argos Open Tech packages. See each installed model's original README, SOURCE.tsv and MODEL-NOTICE.txt for its original release and provenance. https://github.com/argosopentech/argos-translate/issues/533 and https://community.libretranslate.com/t/model-licenses-for-argos-translate/2442
+Each language is installed only if needed. A verified direct model is preferred; if unavailable or unsuccessful, a compatible path may use English as an intermediate language. Chinese in this UI uses the zh model for Simplified Chinese, not the separate zt Traditional Chinese model. Translations are estimates; staging probes verify operation, not translation quality.
+No training corpora are redistributed. See the upstream corpus citations and limitations in each archived README. In particular we do not use the separately identified noncommercial QED/TED community packages. Metadata, tokenizer, CTranslate2 files and attribution are used; Stanza parsing models are not installed.
+UPSTREAM-SHA256.tsv contains fixed runtime vendor URLs, byte lengths and SHA-256 values. Each installed model has SOURCE.tsv (pinned URL, size and digest), ARCHIVE-SHA256 (raw SHA-256 of bytes verified on this computer), and intact original attribution. Every actual model and runtime download is checked against an embedded raw SHA-256 and exact size. Data in the historical GitHub repository was also independently matched to its immutable Git commit and blob metadata when the catalog was prepared.
+
+MIT License (model repositories)
+Copyright (c) 2020 UAV4GEO
+Copyright (c) 2020 Argos Open Technologies, LLC
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

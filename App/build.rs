@@ -43,24 +43,33 @@ fn compile_preparer() {
     assert!(status.success() && out.is_file(),"Offline preparer compilation failed");
 }
 fn main() {
+    // Publisher public key only (SHA-256: 48617bb0cc09d52bf037ceb4049b2c152d6645233039607a9d312e3d4c910b33).
+    // Compare every byte, not just length or the known test pin. Rotation requires a reviewed source change.
+    const KEY: &str = "src/updater_release/public64.bin";
+    println!("cargo:rerun-if-changed={KEY}");
+    let configured = std::fs::read(KEY).expect("missing publisher update public key");
+    let actual: String = configured.iter().map(|b| format!("{b:02x}")).collect();
+    assert_eq!(actual, "53ec753418bc204d968c1d2a0f31cb359cd1bc1ff7f2f2f801febf1e9edcb47766c8321342d4dc51cbe516b622eac5d3f50d1f3904615424eb058723136ff452", "unexpected publisher update public key");
     compile_preparer();
-    // All user-facing version fields must use the same two-part release.
-    let version = concat!(env!("CARGO_PKG_VERSION_MAJOR"), ".", env!("CARGO_PKG_VERSION_MINOR"));
+    // Hide a zero patch in labels and asset names; never hide a nonzero patch.
+    let (major, minor, patch) = (env!("CARGO_PKG_VERSION_MAJOR"), env!("CARGO_PKG_VERSION_MINOR"), env!("CARGO_PKG_VERSION_PATCH"));
+    let version = if patch == "0" { format!("{major}.{minor}") } else { format!("{major}.{minor}.{patch}") };
+    println!("cargo:rustc-env=WAVEBAR_RELEASE_DISPLAY={version}");
     let resource = std::fs::read_to_string("res/app.rc").expect("version resource");
     for key in ["FileVersion", "ProductVersion"] {
         assert!(resource.contains(&format!("\"{key}\", \"{version}\\0\"")), "Update {key} in res/app.rc");
     }
-    assert!(resource.contains(&format!("WaveBar-{version}.exe")));
+    assert!(resource.contains(r#""OriginalFilename", "WaveBar.exe\0""#), "Keep the executable name stable across portable updates");
     for key in ["FileDescription", "ProductName"] {
         assert!(resource.contains(&format!("\"{key}\", \"WaveBar {version}\\0\"")), "Update {key} display label in res/app.rc");
     }
 
-    let fixed = format!("{},{},0,0", env!("CARGO_PKG_VERSION_MAJOR"), env!("CARGO_PKG_VERSION_MINOR"));
+    let fixed = format!("{major},{minor},{patch},0");
     for key in ["FILEVERSION", "PRODUCTVERSION"] {
         assert!(resource.lines().any(|line| line.trim() == format!("{key} {fixed}")), "Update {key} in res/app.rc");
     }
     assert!(std::fs::read_to_string("res/app.manifest").unwrap()
-        .contains(&format!(r#"name="WaveBar" version="{version}.0.0""#)), "Update the executable manifest");
+        .contains(&format!(r#"name="WaveBar" version="{major}.{minor}.{patch}.0""#)), "Update the executable manifest");
     // Chromium displays version_name while retaining its monotonic internal
     // version. Firefox ignores version_name, so its temporary add-on uses the
     // actual displayed version, independent of the desktop release number.

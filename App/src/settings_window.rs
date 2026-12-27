@@ -87,6 +87,9 @@ const PREVIEW_PAUSE: i32 = 7015;
 const CHECK_UPDATE:i32=7018;
 const OBS_COPY:i32=7134;
 const OBS_ERROR:&str="Не удалось настроить OBS. Проверьте доступность порта 17842 и сохранение настроек.";
+const OBS_RIGHTS_TITLE:&str="OBS · Права на тексты";
+const OBS_RIGHTS_ALERT:&str="Тексты доступны через LRCLIB. WaveBar не предоставляет лицензию на их публичный показ.";
+const OBS_RIGHTS_ASK:&str="Spotify предназначен для личного использования; трансляция музыки может нарушать его правила. За наличие необходимых прав и соблюдение правил платформы отвечает пользователь. «Отмена» — OBS без текстов.";
 const FONT_LICENSES: i32 = 7017;
 const WIDTH: f32 = 1504.0;
 const WH: f32 = 926.0;
@@ -655,6 +658,7 @@ pub fn show(main: HWND) {
     }
     if let Some(hwnd) = create_panel(main) {
         unsafe {
+            updates::restore_hidden(hwnd);
             SetTimer(Some(hwnd), 1, 1000, None);
             SetTimer(Some(hwnd), 2, 32, None);
             let _ = ShowWindow(hwnd, SW_SHOW);
@@ -1120,6 +1124,10 @@ pub(crate) fn confirm_network_fallback(hwnd: HWND)->bool {
 
 pub(crate) fn network_choice_failed(hwnd:HWND){message(hwnd,crate::translation_consent::SAVE_FAILED);}
 
+fn ask_obs_rights(hwnd:HWND)->bool {
+    unsafe {popup::confirm_obs_rights(hwnd,loc::tr(OBS_RIGHTS_TITLE),loc::tr(OBS_RIGHTS_ALERT),loc::tr(OBS_RIGHTS_ASK))}
+}
+
 fn message(hwnd: HWND, text: &str) {
     unsafe {
         popup::info(hwnd,DISPLAY_RELEASE_NAME,loc::tr(text));
@@ -1425,6 +1433,9 @@ unsafe fn proc_inner(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
                 if let Some(main)=with_app(|a|a.set.obs.then_some(a.main)).flatten() {
                     if !obs::configure(main,true) {message(hwnd,OBS_ERROR);}
                     else if let Some(url)=obs::url() {
+                        // A restored OBS session begins metadata-only. Copy
+                        // link is an explicit opportunity to acknowledge the notice.
+                        if obs::notice_pending(){obs::acknowledge_notice(ask_obs_rights(hwnd));}
                         if clipboard::copy_text(hwnd,&url).is_ok() {
                             message(hwnd,"Ссылка скопирована. В OBS добавьте источник «Браузер», вставьте ссылку и задайте размер 1000 × 96.");
                         } else { message(hwnd,"Не удалось скопировать ссылку. Попробуйте ещё раз."); }
@@ -2885,19 +2896,62 @@ mod hover_tests {
 
     #[test]
     fn native_settings_caption_uses_two_part_release() {
-        let version = format!("WaveBar {}.{}", env!("CARGO_PKG_VERSION_MAJOR"), env!("CARGO_PKG_VERSION_MINOR"));
+        // The two visible parts are the product name and release, not a
+        // translated section suffix that Windows would have to ellipsize.
+        let version = format!("WaveBar {}", env!("WAVEBAR_RELEASE_DISPLAY"));
         assert_eq!(RELEASE_NAME, version);
         let display = version.as_str();
         assert_eq!(DISPLAY_RELEASE_NAME, display);
-        assert!(DISPLAY_RELEASE_NAME.encode_utf16().count() < 128);
-        let hwnd = create_panel(HWND::default()).expect("create the real settings window without showing it");
-        let mut caption = [0u16; 256];
-        let count = unsafe { GetWindowTextW(hwnd, &mut caption) };
-        let observed = String::from_utf16_lossy(&caption[..count as usize]);
-        unsafe { DestroyWindow(hwnd).unwrap(); }
-        assert_eq!(observed, loc::title());
-        assert!(observed.starts_with(&format!("{display} — ")), "Unexpected settings caption: {observed}");
-        println!("native settings caption: {observed}");
+
+        struct RestoreLanguage(u32);
+        impl Drop for RestoreLanguage {
+            fn drop(&mut self) { LANG.store(self.0, Ordering::Relaxed); }
+        }
+        let _restore = RestoreLanguage(LANG.load(Ordering::Relaxed));
+        let ids = loc::IDS;
+        for (i,&id) in ids.iter().enumerate() {
+            LANG.store(id, Ordering::Relaxed);
+            let current = loc::current();
+            let hwnd = create_panel(HWND::default()).expect("real settings HWND");
+            let title = window_text(hwnd);
+            assert_eq!(title,display,"native initial caption locale {id}");
+            // Windows retains this exact text after an ordinary settings rebuild.
+            let next=ids[(i+1)%ids.len()];
+            LANG.store(next,Ordering::Relaxed);
+            rebuild();
+            let refreshed=window_text(hwnd);
+            assert_eq!(refreshed,display,"native rebuilt caption locale {next}");
+            unsafe { DestroyWindow(hwnd).unwrap(); }
+            println!("[caption] saved_id={id} effective={current} initial={title:?} rebuilt_id={next} rebuilt={refreshed:?}");
+
+            // Measure actual GDI text extents, not a fabricated Windows
+            // thumbnail. 120 DIP is a conservative test text budget (not a
+            // contractual shell width); 16-DIP Segoe UI semibold represents a
+            // substantial title. The shell still chooses its physical layout.
+            LANG.store(id,Ordering::Relaxed);
+            let old_caption=format!("{display} — {}",loc::tr("Настройки"));
+            unsafe {
+                let dc=CreateCompatibleDC(None); assert!(!dc.0.is_null());
+                for dpi in [96i32,120,144,168,192] {
+                    let font=make_font((16*dpi+48)/96,600,"Segoe UI");assert!(!font.0.is_null());
+                    let prior=SelectObject(dc,HGDIOBJ(font.0));
+                    let width=|s:&str| {
+                        let glyphs:Vec<u16>=s.encode_utf16().collect();
+                        let mut size=SIZE::default();
+                        assert!(GetTextExtentPoint32W(dc,&glyphs,&mut size).as_bool());
+                        size.cx
+                    };
+                    let compact=width(display);
+                    let previous=width(&old_caption);
+                    let budget=120*dpi/96;
+                    SelectObject(dc,prior);del_font(font);
+                    assert!(compact>0 && compact<=budget && compact<previous,
+                            "caption text budget {id}/{dpi}: {compact} vs {budget}, previous {previous}");
+                    println!("[caption-width] locale={id} dpi={dpi} compactPx={compact} previousPx={previous} budgetPx={budget}");
+                }
+                let _=DeleteDC(dc);
+            }
+        }
     }
 
     #[test]
@@ -4145,7 +4199,7 @@ mod locale_closeup_regression {
     fn combo()->HWND{PANEL.with(|v|v.borrow().as_ref().unwrap().bindings.iter().find(|b|b.field==Field::Language).unwrap().hwnd)}
     fn rendered()->u32{PANEL.with(|v|v.borrow().as_ref().unwrap().rendered_language)}
     unsafe fn assert_current(hwnd:HWND,lang:u32){
-        assert_eq!(loc::current(),lang);assert_eq!(values().0.lang,lang);assert_eq!(rendered(),lang);assert_eq!(window_text(hwnd),loc::title());
+        assert_eq!(loc::current(),lang);assert_eq!(values().0.lang,lang);assert_eq!(rendered(),lang);assert_eq!(window_text(hwnd),DISPLAY_RELEASE_NAME,"taskbar caption must stay compact on language apply");
         for (id,key) in [(GROUP_START+2,"Тексты песен"),(GROUP_START+1,"Оформление"),(APPLY_ALL,"Применить всё"),(CANCEL_ALL,"Отменить всё"),(SEARCH,"Поиск    Ctrl + K")]{
             assert_eq!(window_text(GetDlgItem(Some(hwnd),id).unwrap()),loc::local(lang,key),"native label {id} {lang}");
         }
@@ -4167,7 +4221,7 @@ mod locale_closeup_regression {
         // physically clicked: an already dispatched WM_COMMAND precedes the
         // native close. Never destroy the active list/subclass in that stack.
         send(hwnd,WM_COMMAND,WPARAM(APPLY_ALL as usize),LPARAM(GetDlgItem(Some(hwnd),APPLY_ALL).unwrap().0 as isize));
-        assert_eq!(loc::current(),lang);assert_eq!(rendered(),old);assert_eq!(combo(),h);assert_eq!(window_text(rail),old_text);assert_eq!(DROPPED.with(|v|v.get()),Some(h));
+        assert_eq!(loc::current(),lang);assert_eq!(rendered(),old);assert_eq!(combo(),h);assert_eq!(window_text(rail),old_text);assert_eq!(window_text(hwnd),DISPLAY_RELEASE_NAME);assert_eq!(DROPPED.with(|v|v.get()),Some(h));
         // A late unrelated close must not clear the live list's pending locale.
         let other=GetDlgItem(Some(hwnd),profiles::SELECT).unwrap();send(hwnd,WM_COMMAND,WPARAM(GetDlgCtrlID(other) as usize|((CBN_CLOSEUP as usize)<<16)),LPARAM(other.0 as isize));
         send(hwnd,WM_SYNC_CONTROLS,WPARAM(0),LPARAM(0));assert_eq!(DROPPED.with(|v|v.get()),Some(h));assert_eq!(combo(),h);assert_eq!(rendered(),old);

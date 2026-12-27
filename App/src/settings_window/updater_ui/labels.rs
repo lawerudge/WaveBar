@@ -1,0 +1,22 @@
+use crate::loc;
+#[derive(Clone, Copy)] pub(super) enum L{Title,Current,New,Size,Notes,Keep,Cancel,Apply,Prepare,Download,Verify,Restart,Failed,Safe,NoNotes,Close,Open,Untrusted}
+pub(super) fn t(key:L)->&'static str{const DATA:[[&str;8];18]=[
+["Update WaveBar","Обновление WaveBar","Aktualizacja WaveBar","Оновлення WaveBar","WaveBar aktualisieren","更新 WaveBar","Actualizar WaveBar","Mettre à jour WaveBar"],
+["Installed","Установлено","Zainstalowano","Встановлено","Installiert","已安装","Instalada","Installée"],
+["Available","Доступно","Dostępna","Доступно","Verfügbar","可用版本","Disponible","Disponible"],
+["Download size","Размер загрузки","Do pobrania","Розмір файлу","Downloadgröße","下载大小","Descarga","Téléchargement"],
+["What’s new","Что нового","Co nowego","Що нового","Was ist neu?","更新内容","Novedades","Nouveautés"],
+["Your settings, profiles, fonts, models and cache stay in place.","Настройки, профили, шрифты, модели и кэш сохранятся.","Ustawienia, profile, czcionki, modele i pamięć podręczna zostaną zachowane.","Налаштування, профілі, шрифти, моделі й кеш збережуться.","Einstellungen, Profile, Schriftarten, Modelle und Cache bleiben erhalten.","设置、配置文件、字体、模型和缓存都将保留。","Se conservan los ajustes, perfiles, fuentes, modelos y caché.","Vos réglages, profils, polices, modèles et cache seront conservés."],
+["Cancel","Отмена","Anuluj","Скасувати","Abbrechen","取消","Cancelar","Annuler"],
+["Update and restart","Обновить и перезапустить","Zaktualizuj i uruchom ponownie","Оновити й перезапустити","Aktualisieren und neu starten","更新并重新启动","Actualizar y reiniciar","Mettre à jour et redémarrer"],
+["Checking release details…","Проверяем сведения о выпуске…","Sprawdzanie wydania…","Перевіряємо відомості про випуск…","Versionsdetails werden geprüft…","正在检查版本信息…","Comprobando la versión…","Vérification de la version…"],
+["Downloading WaveBar","Загрузка WaveBar","Pobieranie WaveBar","Завантаження WaveBar","WaveBar wird geladen","正在下载 WaveBar","Descargando WaveBar","Téléchargement de WaveBar"],
+["Verifying the update…","Проверяем обновление…","Sprawdzanie aktualizacji…","Перевіряємо оновлення…","Update wird geprüft…","正在验证更新…","Verificando la actualización…","Vérification de la mise à jour…"],
+["Preparing to restart…","Готовимся к перезапуску…","Przygotowanie do ponownego uruchomienia…","Готуємося до перезапуску…","Neustart wird vorbereitet…","准备重新启动…","Preparando el reinicio…","Préparation du redémarrage…"],
+["Update could not be completed","Не удалось завершить обновление","Nie udało się dokończyć aktualizacji","Не вдалося завершити оновлення","Update konnte nicht abgeschlossen werden","无法完成更新","No se pudo completar la actualización","Impossible de terminer la mise à jour"],
+["WaveBar did not install the update. Check your connection and free disk space, then try again.","WaveBar не установил обновление. Проверьте подключение и свободное место, затем попробуйте ещё раз.","WaveBar nie zainstalował aktualizacji. Sprawdź połączenie i wolne miejsce, a następnie spróbuj ponownie.","WaveBar не встановив оновлення. Перевірте з’єднання та вільне місце й повторіть спробу.","WaveBar hat das Update nicht installiert. Verbindung und freien Speicher prüfen und erneut versuchen.","WaveBar 未安装更新。请检查网络连接和可用磁盘空间，然后重试。","WaveBar no instaló la actualización. Comprueba la conexión y el espacio disponible y vuelve a intentarlo.","WaveBar n’a pas installé la mise à jour. Vérifiez la connexion et l’espace libre, puis réessayez."],
+["No release notes were provided.","У этого выпуска нет описания.","Brak opisu wydania.","Опису випуску немає.","Es gibt keine Versionshinweise.","此版本未提供更新说明。","No hay notas de la versión.","Aucune note de version."],
+["Close","Закрыть","Zamknij","Закрити","Schließen","关闭","Cerrar","Fermer"],
+["Review update","Посмотреть обновление","Szczegóły aktualizacji","Переглянути оновлення","Update ansehen","查看更新","Ver actualización","Voir la mise à jour"],
+["The release could not be authenticated. Nothing was installed.", "Не удалось подтвердить подлинность выпуска. Ничего не установлено.", "Nie udało się potwierdzić autentyczności wydania. Niczego nie zainstalowano.", "Не вдалося підтвердити справжність випуску. Нічого не встановлено.", "Die Echtheit der Version konnte nicht bestätigt werden. Es wurde nichts installiert.", "无法验证此版本的真实性。未安装任何内容。", "No se pudo verificar la autenticidad de la versión. No se instaló nada.", "L’authenticité de cette version n’a pas pu être vérifiée. Aucune mise à jour installée."]
+]; DATA[key as usize][match loc::current(){2=>1,3=>2,4=>3,5=>4,6=>5,8=>6,9=>7,_=>0}]}

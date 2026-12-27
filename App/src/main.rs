@@ -66,7 +66,7 @@ const PREVIEW_ENTRANCE: u32 = 9;
 const WM_FRAME: u32 = WM_APP + 2;
 const WM_TRAY: u32 = WM_APP + 3;
 const WM_SETTINGS: u32 = WM_APP + 4;
-const RELEASE_NAME: &str = concat!("WaveBar ", env!("CARGO_PKG_VERSION_MAJOR"), ".", env!("CARGO_PKG_VERSION_MINOR"));
+const RELEASE_NAME: &str = concat!("WaveBar ", env!("WAVEBAR_RELEASE_DISPLAY"));
 const DISPLAY_RELEASE_NAME: &str = RELEASE_NAME;
 static TASKBAR_CREATED: AtomicU32 = AtomicU32::new(0);
 
@@ -1409,7 +1409,9 @@ fn reload_lyrics() {
 }
 
 fn begin_lyrics_request() -> bool {
-    let Ok(enabled)=APPS.with(|apps|apps.try_borrow().map(|apps|apps.iter().any(|a|a.set.text_mode==3 && a.set.show_text && (a.set.layout.enabled || a.set.obs)))) else {return false};
+    // OBS has an independent acknowledged LRCLIB-only lane. Do not activate
+    // or change the desktop provider lookup because the widget is exported.
+    let Ok(enabled)=APPS.with(|apps|apps.try_borrow().map(|apps|apps.iter().any(|a|a.set.text_mode==3 && a.set.show_text && a.set.layout.enabled))) else {return false};
     let track = if enabled { requested_track() } else { None };
     let (requested,timing_only)=LYRICS.with(|client|{
         let mut client=client.borrow_mut();
@@ -3758,6 +3760,7 @@ unsafe fn main_proc_inner(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESU
                 } else { 1 };
                 with_all(|a| { a.direction = direction; });
                 LAST_SNAPSHOT.with(|v| *v.borrow_mut() = snap.clone());
+                obs::note_snapshot(&snap);
                 let settings=APPS.with(|apps|apps.borrow().iter().find(|a|a.set.layout.enabled).map(|a|a.set));
                 let plan=AHEAD.with(|p|if let Some(s)=settings {
                     p.borrow_mut().tick(&snap,&s)
@@ -3860,7 +3863,7 @@ unsafe fn show_menu(main: HWND) {
     }
     item(menu, 9, t("Exit", "Выход"), false);
     let mut point = POINT::default();
-    let _ = GetCursorPos(&mut point);
+    let invocation = GetCursorPos(&mut point).ok().map(|_|point);
     let _ = SetForegroundWindow(main);
     let id = TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_RETURNCMD | TPM_BOTTOMALIGN,
         point.x, point.y, Some(0), main, None).0;
@@ -3871,9 +3874,13 @@ unsafe fn show_menu(main: HWND) {
         4 => settings_window::show(main),
         5 => settings_window::show_versions(main),
         9 => {
-            let owner = settings_window::window().unwrap_or(main);
-            if !settings_window::popup::exit(owner,theme){return;}
+            let widget=with_app(|a|if a.game_visible{a.game_strip}else{a.strip});
+            if !settings_window::popup::exit(main,theme,invocation,widget){return;}
             if let Some(hwnd) = settings_window::window() { if !settings_window::confirm_close(hwnd) {return;} }
+            else if settings_window::popup::anchor::owned_settings(main).is_some(){
+                // A reentrant Panel borrow must not bypass unsaved-draft confirmation.
+                return;
+            }
             with_all(|a| { let _ = DestroyWindow(a.strip); let _ = DestroyWindow(a.game_strip); let _ = DestroyWindow(a.card); });
             let _ = DestroyWindow(main);
         }
@@ -3885,6 +3892,8 @@ static ACTION_RESULT:std::sync::atomic::AtomicU32=std::sync::atomic::AtomicU32::
 mod diagnostics;
 mod storage;
 mod web_music;
+mod updater_release;
+mod updater_handoff;
 #[path="../maintenance/Registration.rs"]
 mod registration;
 
@@ -3960,8 +3969,30 @@ fn main() {
         SetTimer(Some(main), TIMER_HOVER, 80, None);
         SetTimer(Some(main), TIMER_DATA, 100, None);
 
+        // An update relaunch opens the settings window before acknowledging health.
+        // Never announce health from a duplicate/native-host/preview startup path.
+        const UPDATE_UI_READY: u32=WM_APP+0x159;
+        let mut health_pending=std::env::args_os().nth(1).as_deref()==Some(std::ffi::OsStr::new("--update-health"));
+        if health_pending {
+            settings_window::show(main);
+            health_pending=PostMessageW(Some(main),UPDATE_UI_READY,WPARAM(0),LPARAM(0)).is_ok();
+        } else {
+            // Ordinary startup: retire only already-terminal, authenticated update leftovers.
+            // The helper deliberately retains foreign files and unfinished recovery data.
+            let _=updater_handoff::signal_healthy_from_args();
+        }
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+            if health_pending && msg.hwnd==main && msg.message==UPDATE_UI_READY {
+                health_pending=false;
+                if settings_window::window().is_some_and(|h| {
+                    let mut r=RECT::default();
+                    IsWindowVisible(h).as_bool() && GetClientRect(h,&mut r).is_ok() && r.right>0 && r.bottom>0
+                }) {
+                    let _=updater_handoff::signal_healthy_from_args();
+                }
+                continue;
+            }
             if settings_window::filter_message(&msg) { continue; }
             let _ = TranslateMessage(&msg);
             DispatchMessageW(&msg);

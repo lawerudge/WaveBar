@@ -1,5 +1,16 @@
 # Changelog
 
+## WaveBar 1.1
+
+- **Distribution.** Original Rust and MinGW-w64 runtime notices accompany the portable build and corresponding source. A separate Windows Cargo source archive is provided for all 67 exact registry dependency packages in the reviewed build.
+- **Portable app.** Stable executable name `WaveBar.exe`, standalone `Update.exe` and `Uninstall.exe`. No Setup program. The 1.0-to-1.1 migration is manual into a separate folder.
+- **Updates.** Background check and manual version-card check; review version, size and notes, then explicitly confirm download and restart. In-place updates require matching signed manifests and validated official release files, preserve personal files and local models, and support interrupted-update recovery.
+- **OBS.** A session-only rights warning gates lyric display; cancellation leaves only track metadata. Matching local LRC/SRT takes precedence; otherwise the connected OBS viewer may request matching timed LRCLIB lyrics if enabled. No other online lyric provider, online translation or queue teaser is used in OBS. Desktop sources are unchanged. This does not grant broadcast rights.
+- **Placement.** The compact OBS warning is anchored to its owner window's monitor. The OBS fallback uses track metadata when no suitable lyrics are available.
+- **Privacy.** The optional independent OBS LRCLIB request sends track metadata. The update check does not send listening data or profile contents; the portable ZIP is downloaded only with user approval.
+
+See [installation](docs/installation.md), [OBS](docs/obs.md), and [privacy](docs/privacy.md).
+
 ## WaveBar 1.0
 
 ### Changes in the current portable package

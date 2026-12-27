@@ -639,6 +639,9 @@ pub(super) fn commit() {
             changes.changes.retain(|c|c.field!=Field::Obs);
             stage(Field::Obs,on);
             if let Some(hwnd)=window(){message(hwnd,OBS_ERROR);}
+        } else if enable && obs::notice_pending() {
+            // The server is metadata-only until the explicit session acknowledgment.
+            if let Some(hwnd)=window(){obs::acknowledge_notice(ask_obs_rights(hwnd));}
         }
     }
     let previous_language=loc::current();

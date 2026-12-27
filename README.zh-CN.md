@@ -59,19 +59,19 @@
 
 ## 快速上手
 
-版本发布后，请打开本仓库的 [**Releases**](https://github.com/lawerudge/WaveBar/releases) 页面，在 **Assets** 中选择 **WaveBar-1.0-Portable.zip**。标有 **Source code** 的压缩包供开发者使用。
+1.1 版本发布后，请打开本仓库的 [**Releases**](https://github.com/lawerudge/WaveBar/releases) 页面，在 **Assets** 中选择 **WaveBar-1.1-Portable.zip**。标有 **Source code** 的压缩包供开发者使用。
 
 1. 保存 ZIP 文件，在下载目录中打开 PowerShell。运行以下命令，将结果与同一版本的 `SHA256SUMS.txt` 中该 ZIP 文件的校验值进行比较。
 
    ```powershell
-   Get-FileHash -Algorithm SHA256 -LiteralPath '.\WaveBar-1.0-Portable.zip'
+   Get-FileHash -Algorithm SHA256 -LiteralPath '.\WaveBar-1.1-Portable.zip'
    ```
 
-2. 如果校验值不同，请停止操作。主程序和卸载工具均未进行数字签名，Windows 可能会显示警告。校验值相符只能说明文件内容一致，无法验证发布者身份。请保持 Windows 安全防护功能开启。
+2. 如果校验值不同，请停止操作。Windows 可执行文件没有 Authenticode 数字签名，Windows 可能会显示警告。校验值相符只能说明文件内容一致，无法验证发布者身份。更新清单使用独立的发布者密钥进行签名。请保持 Windows 安全防护功能开启。
 3. 等待语言包下载完成，然后退出正在运行的 WaveBar。将 **整个 ZIP 压缩包** 解压到一个有写入权限的新文件夹。
-4. 运行 `WaveBar-1.0.exe`，用兼容的播放器播放歌曲，再通过系统托盘图标打开设置。请保留解压后的完整目录结构。
+4. 运行 `WaveBar.exe`，用兼容的播放器播放歌曲，再通过系统托盘图标打开设置。请保留解压后的完整目录结构。
 
-**检查更新。** WaveBar 启动时会在后台检查 [GitHub 上的版本](https://github.com/lawerudge/WaveBar/releases)。如需手动检查，请点击侧栏反馈按钮上方的版本卡片。若有新的稳定版，卡片会同时显示当前版本和新版本。点击「查看更新」即可打开官方发布页面。WaveBar 不会自动下载或安装更新。请下载完整的便携版 ZIP，并解压到新文件夹。
+**检查更新。** WaveBar 启动时会在后台检查 [GitHub 上的版本](https://github.com/lawerudge/WaveBar/releases)。如需手动检查，请点击侧栏反馈按钮上方的版本卡片。若有新的稳定版、签名更新信息验证通过且当前安装清单相符，请查看版本号、下载大小和更新说明。确认更新并重启后才会下载和安装；仅检查更新不会替换文件。从 1.0 升级到 1.1 时，请下载完整的 ZIP 文件并解压到新文件夹。
 
 ## 常见问题
 
@@ -92,14 +92,21 @@
 <details>
 <summary>哪些数据会发送到网络？</summary>
 
-在线搜索歌词时，服务提供方可能会收到歌名、歌手、专辑和歌曲时长。准备好的本地模型在电脑上运行。只有在你单独启用 MyMemory 作为备用翻译服务后，在线歌词中尚未翻译的片段及语言代码才可能发送给该服务。自行导入的本地歌词不会通过此功能发送。
+在线搜索歌词时，服务提供方可能会收到歌名、歌手、专辑和歌曲时长。确认当前 OBS 会话的提示后，已连接的 OBS 来源可能会另行向 LRCLIB 发送歌曲元数据以查询歌词。准备好的本地模型在电脑上运行。只有在你单独启用 MyMemory 作为备用翻译服务后，在线歌词中尚未翻译的片段及语言代码才可能发送给该服务。自行导入的本地歌词不会通过此功能发送。
+
+</details>
+
+<details>
+<summary>可以在 OBS 中显示歌词吗？</summary>
+
+确认当前 OBS 会话的提示前，OBS 不显示歌词。优先使用匹配的本地 LRC/SRT 文件；否则，在歌词显示与在线搜索均已启用时，已连接的 OBS 来源可以向 LRCLIB 查询同步歌词。其他在线来源和在线翻译不会用于 OBS，桌面小组件不受影响。确认提示不授予公开传播权，请仅展示有权传播的内容。[OBS 指南](./docs/obs.md)。
 
 </details>
 
 <details>
 <summary>如何更新或卸载？</summary>
 
-更新时，请退出 WaveBar，将新版本解压到另一个文件夹。如果路径发生变化，可能需要重新连接浏览器并配置开机启动。卸载时，请先退出应用，再运行其目录中的 `Uninstall.exe`。默认保留已下载的模型和各版本共用的个人设置。部分设置和缓存存放在便携版文件夹之外。
+从 1.0 升级时，请退出 WaveBar，将完整的 1.1 ZIP 解压到新文件夹。如果路径发生变化，请重新连接浏览器并配置开机启动。旧文件夹不会被删除。对于经过验证的官方 1.1 安装，确认并验证签名后的更新会保留现有路径、本地模型和个人文件。卸载时，请先退出应用，再运行其目录中的 `Uninstall.exe`。默认保留已下载的模型和各版本共用的个人设置。部分设置和缓存存放在便携版文件夹之外。
 
 </details>
 
@@ -107,6 +114,6 @@
 
 [构建说明（英文）](./BUILD.md) · [更新日志（英文）](./CHANGELOG.md) · [许可证原文](./LICENSE) · [中文许可与署名说明](./legal/Chinese/README.md)
 
-便携版中的 `Source/WaveBar-1.0-Source.zip` 包含主程序和卸载工具的源代码。WaveBar 源代码采用 GPL-3.0-or-later 许可证。小组件的定位方式和部分设计参考了 ferloom 的 [BatteryHub](https://github.com/ferloom/Wireless-Device-Battery-Monitor) 项目。字体、库、模型和服务商标各有适用条款。
+便携版中的 `Source/WaveBar-1.1-Source.zip` 包含主程序、更新工具和卸载工具的源代码。同一发行版还免费提供独立的 `WaveBar-1.1-Source.zip` 和 `WaveBar-1.1-Windows-Crate-Sources.zip`（67 个与 Windows 构建完全匹配的 Cargo 依赖包源码）；运行 WaveBar 无需另外下载这些源码包。WaveBar 源代码采用 GPL-3.0-or-later 许可证。小组件的定位方式和部分设计参考了 ferloom 的 [BatteryHub](https://github.com/ferloom/Wireless-Device-Battery-Monitor) 项目。字体、库和模型各有适用条款。播放器商标归各自权利人所有，仅用于标识相应播放器，不包含在 WaveBar 源代码许可证中。WaveBar 不声称与权利人存在隶属关系、获得其认可或额外许可。能够获取歌词并不意味着拥有复制、翻译或公开传播歌词的权利。参见 [OBS](./docs/obs.md)。
 
 如需[反馈问题](https://github.com/lawerudge/WaveBar/issues)，请提供 Windows 和 WaveBar 的版本、播放器名称及复现步骤。提交前请移除个人信息和 OBS 专用链接。如果 WaveBar 对你有帮助，欢迎为项目点一颗星。

@@ -40,7 +40,7 @@ Yes. TTF, OTF, TTC and OTC files are supported, as are WOFF and WOFF2 on systems
 <details>
 <summary>Do I need OBS Studio?</summary>
 
-No. OBS integration is optional. [Add the lyric widget to a stream](obs.md).
+No. OBS integration is optional. For lyrics, acknowledge the session warning and ensure you have rights to broadcast the material. The desktop widget is unaffected. [Add the lyric widget to a stream](obs.md).
 
 </details>
 

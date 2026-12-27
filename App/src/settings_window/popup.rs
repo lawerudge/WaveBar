@@ -1,5 +1,6 @@
 //! Modal WaveBar notices. Use actual child buttons for focus, keyboard and accessibility.
 use super::*;
+pub(crate) mod anchor;
 use windows::Win32::UI::Input::KeyboardAndMouse::{IsWindowEnabled, SetActiveWindow, SetFocus};
 thread_local! {static ACTIVE:RefCell<Option<Dialog>>=const{RefCell::new(None)};}
 #[cfg(test)]
@@ -18,7 +19,10 @@ struct Dialog {
     primary: usize,
     warning: bool,
     warning_height:i32,
+    obs_alert:Option<String>,
+    obs_alert_px:i32,
     rows:usize,
+    exit_request:Option<anchor::ExitRequest>,
 }
 impl Dialog {
     fn px(&self, n: i32) -> i32 {
@@ -53,6 +57,12 @@ impl Dialog {
             let red=if p.light {(174,31,53)}else{(255,151,154)};
             design::styled(dc,warning,area,red,flags,x(15),600);
             body.top=area.bottom;
+        }
+        if let Some(alert)=self.obs_alert.as_deref() {
+            let alert_area=RECT{bottom:body.top+self.obs_alert_px,..body};
+            let red=if p.light {(174,31,53)}else{(255,151,154)};
+            design::styled(dc,alert,alert_area,red,flags,x(15),600);
+            body.top=alert_area.bottom+x(4);
         }
         design::styled(dc,&self.body,body,p.muted,flags,x(15),400);
     }
@@ -159,6 +169,26 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                 });
                 return LRESULT(1);
             }
+            WM_DISPLAYCHANGE | WM_DPICHANGED | WM_SETTINGCHANGE => {
+                let request=ACTIVE.with(|v|v.try_borrow().ok().and_then(|d|d.as_ref()?.exit_request));
+                if let Some(request)=request {
+                    let mut r=RECT::default();
+                    let remains_safe=msg!=WM_DPICHANGED&&GetWindowRect(hwnd,&mut r).is_ok()&&
+                        anchor::exit_target(request).is_some_and(|live|
+                            GetWindow(hwnd,GW_OWNER).ok()==Some(live.owner)&&anchor::fits(live.work,r));
+                    // A display removed while the confirmation is visible must not
+                    // leave an inaccessible or incorrectly scaled Yes button.
+                    // Cancel rather than moving the settings window or guessing DPI.
+                    if !remains_safe{
+                        ACTIVE.with(|v|match v.try_borrow_mut(){
+                            Ok(mut slot)=>{if let Some(d)=slot.as_mut(){d.answer=Some(99);}},
+                            Err(_)=>{let _=PostMessageW(Some(hwnd),WM_CLOSE,WPARAM(0),LPARAM(0));}
+                        });
+                    }
+                    return LRESULT(0)
+                }
+                return DefWindowProcW(hwnd,msg,wp,lp)
+            }
             WM_CLOSE | WM_DESTROY | WM_COMMAND => {
                 ACTIVE.with(|v| {
                     if let Some(d) = v.borrow_mut().as_mut() {
@@ -193,21 +223,79 @@ unsafe fn show_sized(
     warning: bool,
     extra_dip:(i32,i32),
 ) -> usize {
+    show_placed(owner,title,body,labels,compact,theme,warning,extra_dip,None,None)
+}
+// OBS's red rights notice and neutral explanation use the same multiline
+// raster as the actual renderer; preserve the 22-DIP ink-to-button gap.
+struct ObsInk { mask:Vec<u8>, probe_h:i32, bottom:i32 }
+unsafe fn obs_ink(text:&str,width:i32,scale:f32,weight:i32)->Option<ObsInk>{
+    let px=|n:i32|(n as f32*scale).round() as i32;
+    if width<=0||px(15)<=0{return None}
+    let surface=Surface::new(width,1)?;
+    let font=design::font(px(15),weight);
+    let old=SelectObject(surface.dc,HGDIOBJ(font.0));
+    let text=loc::tr(text);
+    let mut wide:Vec<_>=text.encode_utf16().collect();
+    let mut rc=RECT{right:width,..Default::default()};
+    let flags=DT_CENTER|DT_WORDBREAK|DT_NOPREFIX;
+    let measured=DrawTextW(surface.dc,&mut wide,&mut rc,flags|DT_CALCRECT);
+    SelectObject(surface.dc,old);
+    if measured<=0||rc.bottom<=0{del_font(font);return None}
+    let probe_h=rc.bottom.checked_add(px(80)).unwrap_or(i32::MAX).min(1_000_000/width);
+    if probe_h<=px(12){del_font(font);return None}
+    let mask=cover(font,text,width,probe_h,flags);del_font(font);
+    let bottom=mask.chunks_exact(width as usize).rposition(|r|r.iter().any(|&a|a!=0))? as i32+1;
+    (bottom<=probe_h-px(12)).then_some(ObsInk{mask,probe_h,bottom})
+}
+unsafe fn obs_crop_matches(text:&str,width:i32,scale:f32,weight:i32,h:i32,ink:&ObsInk)->bool{
+    if h<ink.bottom||h>ink.probe_h{return false}
+    let font=design::font((15.*scale).round() as i32,weight);
+    let mask=cover(font,loc::tr(text),width,h,DT_CENTER|DT_WORDBREAK|DT_NOPREFIX);del_font(font);
+    mask==ink.mask[..mask.len()]
+}
+unsafe fn obs_fit(alert:&str,body:&str,width:i32,area:RECT,preferred:f32)->Option<(i32,f32,i32)>{
+    let aw=area.right.checked_sub(area.left)?.checked_sub(10)?;
+    let ah=area.bottom.checked_sub(area.top)?.checked_sub(10)?;
+    if aw<=0||ah<=0||width<=0||!preferred.is_finite()||preferred<=0.{return None}
+    let mut scale=preferred.min(aw as f32/width as f32);
+    for _ in 0..8 {
+        if scale<=0.||!scale.is_finite(){return None}
+        let px=|n:i32|(n as f32*scale).round() as i32;
+        let w=px(width);let text_width=w-2*px(22);
+        if w<=0||text_width<=0{return None}
+        let Some(red)=obs_ink(alert,text_width,scale,600)else{scale*=0.9;continue};
+        let Some(regular)=obs_ink(body,text_width,scale,400)else{scale*=0.9;continue};
+        let alert_h=red.bottom.checked_add(px(8))?;
+        let body_top=px(62).checked_add(alert_h)?.checked_add(px(4))?;
+        let button_top=body_top.checked_add(regular.bottom)?.checked_add(px(22))?;
+        let height=(button_top as f32/scale).ceil() as i32+60;
+        let h=px(height);
+        let body_h=h-px(70)-body_top;
+        if h<=ah && w<=aw && h>0 {
+            if obs_crop_matches(alert,text_width,scale,600,alert_h,&red)&&obs_crop_matches(body,text_width,scale,400,body_h,&regular){
+                return Some((height,scale,alert_h))
+            }
+            return None;
+        }
+        scale*=((ah as f32/h.max(1) as f32).min(aw as f32/w.max(1) as f32).min(1.))*0.98;
+    }
+    None
+}
+
+unsafe fn show_placed(
+    owner: HWND,
+    title: &str,
+    body: &str,
+    labels: &[&str],
+    compact: bool,
+    theme: u32,
+    warning: bool,
+    extra_dip:(i32,i32),
+    exit:Option<anchor::ExitRequest>,
+    obs_alert:Option<&str>,
+) -> usize {
     if ACTIVE.with(|v| v.borrow().is_some()) {
         return 99;
-    }
-    let mut mi = MONITORINFO {
-        cbSize: size_of::<MONITORINFO>() as u32,
-        ..Default::default()
-    };
-    if !GetMonitorInfoW(MonitorFromWindow(owner, MONITOR_DEFAULTTONEAREST), &mut mi).as_bool() {
-        return 99;
-    }
-    let area = mi.rcWork;
-    let mut frame = RECT::default();
-    let _ = GetWindowRect(owner, &mut frame);
-    if !IsWindowVisible(owner).as_bool() || frame.right <= frame.left {
-        frame = area;
     }
     let cols = labels.len().min(3);
     let rows = labels.len().div_ceil(cols);
@@ -230,15 +318,22 @@ unsafe fn show_sized(
     let warning_height=if warning{measure(loc::tr(crate::web_music::CONSENT),600).unwrap_or(46).max(46)+6}else{0};
     let text_height=if warning{measure(body,400).unwrap_or(estimated_text_height).max(32)+8}else{estimated_text_height};
     let height = 87 + text_height + rows as i32 * 50 + warning_height + extra_dip.1;
-    let scale = (GetDpiForWindow(owner).max(96) as f32 / 96.)
-        .min((area.right - area.left - 10) as f32 / width as f32)
-        .min((area.bottom - area.top - 10) as f32 / height as f32);
+    // Resolve only after text measurement, immediately before native creation.
+    // The main tray HWND has no meaningful size, position or target DPI.
+    let target=if let Some(request)=exit{anchor::exit_target(request)}else{anchor::owned_target(owner)};
+    let Some(target)=target else{return 99};
+    let (owner,area,frame)=(target.owner,target.work,target.frame);
+    let scale=anchor::fitted_scale(area,width,if obs_alert.is_some(){1}else{height},target.dpi).unwrap_or(0.);
     #[cfg(test)]
     let scale=BROWSER_QA_SCALE.with(|v|v.get()).unwrap_or(scale);
+    let (height,scale,obs_alert_px)=if let Some(alert)=obs_alert {
+        let Some(fit)=obs_fit(alert,body,width,area,scale) else{return 99};
+        fit
+    }else{(height,scale,0)};
     if scale <= 0. {
         return 99;
     }
-    let d = Dialog {
+    let mut d = Dialog {
         title: title.into(),
         body: body.into(),
         scale,
@@ -247,7 +342,8 @@ unsafe fn show_sized(
         answer: None,
         primary: if labels.len() > 3 { 0 } else { labels.len() },
         warning,
-        warning_height,rows,
+        warning_height,obs_alert:obs_alert.map(str::to_owned),obs_alert_px,rows,
+        exit_request:exit,
     };
     let px = |n: i32| (n as f32 * scale).round() as i32;
     let (w, h) = (px(width), px(height));
@@ -277,13 +373,14 @@ unsafe fn show_sized(
         right: -24000,
         bottom: -24000,
     };
+    let Some((x,y))=anchor::centered_position(area,frame,w,h) else{return 99};
     let Ok(win) = CreateWindowExW(
         WS_EX_TOOLWINDOW,
         class,
         &HSTRING::from(title),
         WS_POPUP | WS_CLIPCHILDREN,
-        ((frame.left + frame.right - w) / 2).clamp(area.left, area.right - w),
-        ((frame.top + frame.bottom - h) / 2).clamp(area.top, area.bottom - h),
+        x,
+        y,
         w,
         h,
         Some(owner),
@@ -293,6 +390,25 @@ unsafe fn show_sized(
     ) else {
         return 99;
     };
+    #[cfg(not(test))]
+    let (scale,w,h)=if let Some(request)=exit {
+        // A monitor can be disconnected between the first query and creation.
+        // Re-evaluate the *same* anchor while the popup is still invisible;
+        // never move the settings window or follow the cursor after opening.
+        let result=anchor::exit_target(request).filter(|live|live.owner==owner)
+            .and_then(|live|{
+                let dpi=if anchor::owned_target(win).is_some_and(|created|created.work==live.work){GetDpiForWindow(win).max(96)}else{live.dpi};
+                let scale=anchor::fitted_scale(live.work,width,height,dpi)?;
+                let (w,h)=((width as f32*scale).round() as i32,(height as f32*scale).round() as i32);
+                let (x,y)=anchor::centered_position(live.work,live.frame,w,h)?;
+                SetWindowPos(win,None,x,y,w,h,SWP_NOZORDER|SWP_NOACTIVATE).ok()?;
+                Some((scale,w,h))
+            });
+        let Some(result)=result else{let _=DestroyWindow(win);return 99};
+        result
+    }else{(scale,w,h)};
+    d.scale=scale;
+    let px=|n:i32|(n as f32*scale).round() as i32;
     ACTIVE.with(|v| *v.borrow_mut() = Some(d));
     rounded_popup(win,w,h,px(30));
     let mut buttons = Vec::new();
@@ -374,7 +490,7 @@ unsafe fn show_sized(
         .unwrap_or(99);
     if enabled && IsWindow(Some(owner)).as_bool() {
         let _ = EnableWindow(owner, true);
-        if IsWindowVisible(owner).as_bool() {
+        if IsWindowVisible(owner).as_bool() && (exit.is_none()||!IsIconic(owner).as_bool()) {
             let _ = SetActiveWindow(owner);
         }
     }
@@ -437,6 +553,12 @@ pub(super) unsafe fn confirm_profile_action(owner:HWND,title:&str,body:&str)->bo
 }
 
 
+// This acknowledges the notice, not any license or ownership claim.
+// Cancel, Escape, close and a missing choice leave OBS metadata-only.
+pub(super) unsafe fn confirm_obs_rights(owner:HWND,title:&str,alert:&str,body:&str)->bool{
+    show_placed(owner,title,body,&[loc::tr("Отмена"),loc::tr("Понятно")],false,UI_THEME.get(),false,(24,0),None,Some(alert))==2
+}
+
 pub(super) unsafe fn ask(owner: HWND, title: &str, body: &str, discard: bool) -> MESSAGEBOX_RESULT {
     let mut labels = vec![loc::tr("Отмена")];
     if discard {
@@ -457,15 +579,17 @@ pub(super) unsafe fn ask(owner: HWND, title: &str, body: &str, discard: bool) ->
         _ => IDCANCEL,
     }
 }
-pub(crate) unsafe fn exit(owner: HWND, theme: u32) -> bool {
-    show(
-        owner,
+pub(crate) unsafe fn exit(main: HWND, theme: u32, invocation:Option<POINT>, widget:Option<HWND>) -> bool {
+    show_placed(
+        main,
         loc::tr("Выйти из WaveBar?"),
         &format!("{}\n{DISPLAY_RELEASE_NAME}", loc::tr("Музыка продолжит играть.")),
         &[loc::tr("Отмена"), loc::tr("Выйти")],
         true,
         theme,
         false,
+        (0,0),
+        Some(anchor::ExitRequest{main,invocation,widget}),None,
     ) == 2
 }
 
@@ -659,7 +783,7 @@ mod tests {
                 Some(5)
             );
             assert_ne!(SetTimer(None, 0, 150, Some(drive)), 0);
-            assert!(!exit(parent, 7));
+            assert!(!exit(parent, 7,None,None));
             assert!(IsWindowEnabled(parent).as_bool());
             let _ = DestroyWindow(parent);
         }

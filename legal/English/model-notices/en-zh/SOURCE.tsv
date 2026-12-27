@@ -1,0 +1,2 @@
+pair	bytes	algorithm	pinned archive digest	URL	attribution	provenance
+en-zh	70743021	sha256	433e7c4f034d87fbe2353161e05f18646d7999452f801a4e1f0378522b9850ab	https://argos-net.com/v1/translate-en_zh-1_9.argosmodel	Argos Open Tech 1.9; original OPUS-MT model CC BY 4.0, Jörg Tiedemann and Santhosh Thottingal (EAMT 2020); original README retained; https://creativecommons.org/licenses/by/4.0/	https://github.com/argosopentech/argospm-index/blob/ff90de60728f7c1338ff6b75974e4c89b2442d22/index.json#L234-L243

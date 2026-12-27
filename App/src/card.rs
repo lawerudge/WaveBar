@@ -3,6 +3,7 @@ use super::*;
 use crate::drop_motion::DropMotion;
 #[path="card_toggle.rs"] mod play_button;
 #[path="card_shuffle.rs"] mod shuffle;
+#[path="card_brand_marks.rs"] mod brand_marks;
 
 fn translate_hint_label(badge:u8,details:Option<(bool,Option<(lyrics::TranslationEvidence,usize)>)>,
     shown:Option<lyrics::TranslationEvidence>)->&'static str{
@@ -699,64 +700,31 @@ fn triangle(buf: &mut Buf, x: i32, y: i32, w: i32, h: i32, left: bool, color: Rg
     }
 }
 
-// Each destination pixel integrates the entire covered part of the original
-// icon. Skipping texels at fractional DPI used to break the three fine curves.
-fn source_mark(buf: &mut Buf, source: &str, area: Area, size: i32, fallback: Rgb) {
-    const SPOTIFY: &[u8; 256 * 256 * 4] = include_bytes!("../res/player-icons/spotify.bgra");
-    const YANDEX: &[u8; 64 * 64 * 4] = include_bytes!("../res/player-icons/yandex-music.bgra");
-    let (pixels, n, spotify): (&[u8], usize, bool) = match dynamics::player_key(source).as_str() {
-        "spotify" => (SPOTIFY, 256, true),
-        "yandexmusic" => (YANDEX, 64, false),
-        _ => {
-            icon_at(buf, area, size, "\u{E8D6}", fallback);
-            return;
-        }
+fn source_mark(buf: &mut Buf, source: &str, area: Area, clear: Area, size: i32, fallback: Rgb) {
+    let (brand, name) = match dynamics::player_key(source).as_str() {
+        "spotify" => (brand_marks::Brand::Spotify, "Spotify"),
+        "yandexmusic" => (brand_marks::Brand::Yandex, "Yandex Music"),
+        _ => {icon_at(buf, area, size, "\u{E8D6}", fallback);return;}
     };
-    let (x, y, w, h) = area;
-    if w <= 0 || h <= 0 {
-        return;
+    if brand_marks::draw(buf, brand, clear, size) {return;}
+    // No compliant mark can be drawn in the measured space/background.
+    // Keep the same source activation hit and full existing hover description.
+    let ink=brand_marks::neutral_ink(buf,area,fallback);
+    let (x,y,w,h)=area;
+    if w<=0||h<=0 {return;}
+    let spotify_rows=[name]; let yandex_rows=["Yandex","Music"];
+    let rows:&[&str]=if brand==brand_marks::Brand::Yandex {&yandex_rows} else {&spotify_rows};
+    let row_h=(h/rows.len() as i32).max(1);
+    let preferred=(size*10/23).max(8);
+    let mut px=preferred;
+    let mut font=make_font(px,600,text_face());
+    while px>7 && rows.iter().any(|t|mask_text_width(font,t)>w-2) {
+        del_font(font);px-=1;font=make_font(px,600,text_face());
     }
-    let side = if spotify { size.max(22) } else { size.max(1) }
-        .min(w)
-        .min(h);
-    let left = x + (w - side) / 2;
-    let top = y + (h - side) / 2;
-    let side = side as usize;
-    for yy in 0..side {
-        let (y0, y1) = (yy * n, (yy + 1) * n);
-        for xx in 0..side {
-            let (x0, x1) = (xx * n, (xx + 1) * n);
-            let mut sum = [0u32; 4];
-            for j in y0 / side..y1.div_ceil(side) {
-                let dy = y1.min((j + 1) * side) - y0.max(j * side);
-                for i in x0 / side..x1.div_ceil(side) {
-                    let dx = x1.min((i + 1) * side) - x0.max(i * side);
-                    let offset = (j * n + i) * 4;
-                    let a = pixels[offset + 3] as u32 * (dx * dy) as u32;
-                    if a == 0 {
-                        continue;
-                    }
-                    for k in 0..3 {
-                        sum[k] += pixels[offset + k] as u32 * a;
-                    }
-                    sum[3] += a;
-                }
-            }
-            if sum[3] == 0 {
-                continue;
-            }
-            let channel = |k: usize| (sum[k] / sum[3]) as u8;
-            let alpha = (sum[3] + (n * n / 2) as u32) / (n * n) as u32;
-            let (px, py) = (left + xx as i32, top + yy as i32);
-            if px >= 0 && px < buf.w && py >= 0 && py < buf.h {
-                over(
-                    &mut buf.px[(py * buf.w + px) as usize],
-                    (channel(2), channel(1), channel(0)),
-                    alpha,
-                );
-            }
-        }
+    for (i,label) in rows.iter().enumerate() {
+        text_at(buf,(x,y+i as i32*row_h,w,row_h),font,label,ink,DT_CENTER|DT_END_ELLIPSIS);
     }
+    del_font(font);
 }
 
 #[test]
@@ -1399,6 +1367,7 @@ impl App {
             &mut b,
             &self.snap.source,
             (source_x, y, source_w, hh),
+            (source_x, footer+1, source_w, h-footer-2),
             self.px(23.0),
             secondary,
         );
@@ -1486,63 +1455,6 @@ impl App {
         self.card_buf = Some(b);
         self.card_drawn = Instant::now();
         self.card_dirty = false;
-    }
-}
-
-#[test]
-fn source_marks_fit_the_same_footer_at_fractional_dpi() {
-    for source in ["Spotify.exe", "Yandex Music.exe", "other.exe"] {
-        for scale in [0.75f32, 1.0, 1.25, 1.5, 2.0] {
-            let side = (23.0 * scale).round() as i32;
-            let width = ((46.0 * scale).round() as i32).max(44);
-            let height = (40.0 * scale).round() as i32;
-            let mut buf = Buf::new(width, height, 0);
-            source_mark(
-                &mut buf,
-                source,
-                (0, 0, width, height),
-                side,
-                (220, 220, 220),
-            );
-            assert!(buf.px.iter().any(|&pixel| pixel != 0));
-            for (i, &pixel) in buf.px.iter().enumerate() {
-                if pixel == 0 {
-                    continue;
-                }
-                let x = i as i32 % width;
-                assert!(x > 0 && x < width - 1, "{source} at {scale}");
-            }
-        }
-    }
-}
-
-#[test]
-fn spotify_mark_keeps_three_distinct_curves_without_a_backplate() {
-    for side in [22, 23, 29, 35, 46] {
-        let mut b = Buf::new(side * 2, side * 2, 0);
-        let edge = side * 2;
-        source_mark(&mut b, "Spotify.exe", (0, 0, edge, edge), side, (0, 0, 0));
-        let origin = (edge - side) / 2;
-        for i in [origin, origin + side - 1] {
-            for j in [origin, origin + side - 1] {
-                assert_eq!(b.px[(j * edge + i) as usize], 0, "icon corner at {side}");
-            }
-        }
-        let mut green = false;
-        let mut bands = 0;
-        for y in 0..edge {
-            let px = b.px[(y * edge + side) as usize];
-            let lit = (px >> 8) & 255 > 112;
-            if lit && !green {
-                bands += 1;
-            }
-            green = lit;
-        }
-        assert_eq!(
-            bands, 4,
-            "expected three separated dark curves at size {side}"
-        );
-        assert!(b.px.iter().any(|&v| v == 0xff1ed760));
     }
 }
 

@@ -13,7 +13,7 @@
 1. Download the complete portable ZIP from [GitHub Releases](https://github.com/lawerudge/WaveBar/releases) when available. Compare its SHA-256 with the published checksum.
 2. Close any running copy of WaveBar and wait for active language-package preparation to finish.
 3. Extract the entire archive to a writable local folder. Do not launch the executable directly from the ZIP viewer or copy it away from its accompanying files.
-4. Launch WaveBar-1.0.exe, start a song and open settings from the tray icon.
+4. Launch WaveBar.exe, start a song and open settings from the tray icon.
 5. For browser playback, follow [WaveBar Music connection instructions](browser-extension.md). Translation packages are downloaded separately as needed. [Translation](translation.md).
 
 ### Check the download
@@ -21,14 +21,16 @@
 From the folder containing the ZIP, run this in PowerShell.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath '.\WaveBar-1.0-Portable.zip'
+Get-FileHash -Algorithm SHA256 -LiteralPath '.\WaveBar-1.1-Portable.zip'
 ```
 
-Compare the result with the ZIP entry in the release's `SHA256SUMS.txt`. Stop if they differ. Both executables are unsigned. A checksum helps check that the file is unchanged. It does not authenticate the publisher. Keep Windows security checks enabled.
+Compare the result with the ZIP entry in the release's `SHA256SUMS.txt`. Stop if they differ. The Windows executables are not Authenticode-signed. A checksum checks whether the file is unchanged; the signed update manifest uses a separate pinned publisher key. A checksum alone does not authenticate the publisher. Keep Windows security checks enabled.
 
 ## Update or move
 
-Close WaveBar and wait for any active downloads. Back up profiles and personal files. Extract the new complete release archive to a writable folder; avoid blindly overwriting changed or in-use files. Language models may be stored alongside the executable, while settings and appearance profiles are shared through the current Windows user account. Do not delete valid models or copy old model folders blindly. If browser integration or autostart was configured, reconfigure it for the actual executable location as needed.
+Close WaveBar and wait for any active downloads. Back up profiles and personal files. To migrate from 1.0, extract the new complete 1.1 release archive to a separate writable folder. Keep the old directory until you verify profiles, fonts, browser integration and local models. Reconfigure the browser and autostart for the new path as needed. Local models may live beside the old executable; do not delete them blindly.
+
+For a verified official 1.1 installation, the version card can offer a newer stable version with valid signed metadata. Review the version, size and notes before confirming **Update and restart**. The update helper replaces verified release files in place, preserving local models and personal files. If verification fails or the required signed assets are unavailable, do not bypass the checks; use a fresh official portable ZIP if appropriate. See [interrupted-update recovery](troubleshooting.md).
 
 ## Remove
 

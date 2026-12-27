@@ -41,6 +41,7 @@ mod historical_regression;
 pub mod variants;
 pub mod ahead;
 pub(crate) mod lyricsfile;
+pub(crate) mod obs_lrclib;
 
 pub const TIMING: &[&str] = &[
     "Метки слов → расчёт по словам",
@@ -1046,7 +1047,7 @@ fn http_get_path(site: Site, path: String, queue: &Queue, generation: u64) -> Re
 fn lrclib_user_agent(lookup: impl Fn(&str) -> Result<String,std::env::VarError>) -> String {
     lookup("WAVEBAR_LRCLIB_USER_AGENT").or_else(|_| lookup("NOWPLAYING_LRCLIB_USER_AGENT")).ok()
         .filter(|s| !s.trim().is_empty() && s.len() <= 512 && !s.chars().any(char::is_control))
-        .unwrap_or_else(|| format!("WaveBar/{} (https://github.com/lawerudge/WaveBar)", concat!(env!("CARGO_PKG_VERSION_MAJOR"), ".", env!("CARGO_PKG_VERSION_MINOR"))))
+        .unwrap_or_else(|| format!("WaveBar/{} (https://github.com/lawerudge/WaveBar)", env!("WAVEBAR_RELEASE_DISPLAY")))
 }
 
 fn http_bounded(site: Site, path: String, queue: &Queue, generation: u64,timeout:u64) -> Result<HttpReply, ()> {
@@ -1058,7 +1059,7 @@ fn http_bounded(site: Site, path: String, queue: &Queue, generation: u64,timeout
     // Public distributions can identify their project/contact without embedding credentials.
     let agent = match site {
         Site::Lrclib => lrclib_user_agent(|key| std::env::var(key)),
-        Site::BetterLyrics | Site::MyMemory => format!("WaveBar/{}", concat!(env!("CARGO_PKG_VERSION_MAJOR"), ".", env!("CARGO_PKG_VERSION_MINOR"))),
+        Site::BetterLyrics | Site::MyMemory => format!("WaveBar/{}", env!("WAVEBAR_RELEASE_DISPLAY")),
         // NetEase's public endpoints expect a browser-like agent.
         Site::Netease => "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36".to_string(),
     };
@@ -1577,7 +1578,7 @@ mod tests {
                 _=>panic!("unexpected environment lookup"),
             }.map(str::to_owned).ok_or(std::env::VarError::NotPresent)
         });
-        let expected=format!("WaveBar/{} (https://github.com/lawerudge/WaveBar)",concat!(env!("CARGO_PKG_VERSION_MAJOR"),".",env!("CARGO_PKG_VERSION_MINOR")));
+        let expected=format!("WaveBar/{} (https://github.com/lawerudge/WaveBar)",env!("WAVEBAR_RELEASE_DISPLAY"));
         assert_eq!(choose(None,None),expected);
         assert_eq!(choose(Some("Custom/1.0"),Some("Legacy/1.0")),"Custom/1.0");
         assert_eq!(choose(None,Some("Legacy/1.0")),"Legacy/1.0");

@@ -78,7 +78,9 @@ pub fn tr(key: &str) -> &str {
     local(current(), key)
 }
 pub fn title() -> String {
-    format!("{} — {}", crate::DISPLAY_RELEASE_NAME, tr("Настройки"))
+    // The Windows taskbar thumbnail inherits this HWND title. Keep it short
+    // and stable across languages; section names remain translated inside the app.
+    crate::DISPLAY_RELEASE_NAME.to_owned()
 }
 pub fn source(s: &str) -> String {
     s.split(" · ")

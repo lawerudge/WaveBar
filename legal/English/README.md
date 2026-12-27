@@ -1,16 +1,26 @@
-# Licences and attribution — English
+# English licences and attribution
 
-This is an explanatory index, not a replacement for the original terms. The original licence bodies, notices, attribution and provenance are kept unchanged in the shared legal collection. Some historical supporting records are in Russian; they are original records, not an English translation or a separate licence.
+The original licence texts, notices, attribution and provenance are reproduced unchanged. This index is explanatory and grants no additional rights.
 
-- [WaveBar GPL-3.0-or-later](../../LICENSE)
-- [Licensing and attribution](../WaveBar-1.0-Licensing-and-Attribution.en.md)
-- [Font licences](../WaveBar-1.0-Font-Licenses.en.txt)
-- [Library licences](../WaveBar-1.0-Library-Licenses.en.txt)
-- [Model provenance](../WaveBar-1.0-Model-Provenance.en.md)
-- [Player mark notices](../WaveBar-1.0-Player-Icons-Notices.txt)
-- [Third-party notices](../THIRD-PARTY-NOTICES.txt)
-- [Model notices](../model-notices/)
+- [WaveBar GPL-3.0-or-later](LICENSE)
+- [Font licences](WaveBar-Font-Licenses.en.txt)
+- [Library licences](WaveBar-Library-Licenses.en.txt)
+- [Third-party notices](THIRD-PARTY-NOTICES.txt)
+- [Licensing and attribution](WaveBar-Licensing-and-Attribution.en.md)
+- [Model provenance](WaveBar-Model-Provenance.en.md)
+- [Player artwork and trademark notices](WaveBar-Player-Icons-Notices.txt)
+- [English to Chinese model notice](model-notices/en-zh/MODEL-NOTICE.txt)
+- [Japanese to Russian model notice](model-notices/ja-ru/MODEL-NOTICE.txt)
 
-[简体中文许可说明](../Chinese/README.md)
+Original Russian provenance remains available in MODEL-PROVENANCE.ru.md. Model weights and training corpora are not included. Marks and provider-supplied media remain subject to separate rights and terms. See the [Chinese language index](../Chinese/README.md).
 
-Third-party marks and provider-supplied media or lyrics are subject to separate rights and terms. A language index does not grant any additional permission.
+## Native runtime notices
+
+Original documents in this set are unchanged. See [licensing and attribution](WaveBar-Licensing-and-Attribution.en.md#native-runtime-notices-and-corresponding-source-availability) for scope and matching-source access.
+
+- [Apache-2.0.txt](runtime-notices/Apache-2.0.txt)
+- [GCC-Runtime-Library-Exception-3.1.txt](runtime-notices/GCC-Runtime-Library-Exception-3.1.txt)
+- [LLVM-Exception.txt](runtime-notices/LLVM-Exception.txt)
+- [MinGW-w64-Runtime.txt](runtime-notices/MinGW-w64-Runtime.txt)
+- [Rust-MIT.txt](runtime-notices/Rust-MIT.txt)
+- [Rust-Standard-Library-Copyright.html](runtime-notices/Rust-Standard-Library-Copyright.html)

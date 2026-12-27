@@ -31,11 +31,26 @@ impl Drop for Counter<'_> {
     }
 }
 
+// An acknowledged OBS session may use its local file or its independently
+// verified LRCLIB lane. Never copy a desktop lookup, translated view, queue
+// teaser or another provider's text/timings into the output.
+struct LocalText {
+    track: lyrics::Track,
+    checked_at: Instant,
+    text: Option<Arc<lyrics::Lyrics>>,
+}
+#[derive(Clone,Copy,PartialEq,Eq)]
+enum RenderedKind { Metadata, Local, Lrclib }
 struct Output {
     url: String,
     feed: Arc<Feed>,
     renderer: Option<Box<App>>,
     due: Option<Instant>,
+    notice: Option<bool>,
+    local_text: Option<LocalText>,
+    remote:Option<lyrics::obs_lrclib::Client>,
+    recording:Option<lyrics::obs_lrclib::Recording>,
+    rendered_kind:RenderedKind,
 }
 impl Drop for Output {
     fn drop(&mut self) {
@@ -117,6 +132,20 @@ pub(super) fn configure(main: HWND, enabled: bool) -> bool {
     })
 }
 
+// This is an acknowledgment of the warning, not a license grant or a
+// statement about rights. Each new/restored OBS Output starts metadata-only.
+pub(super) fn notice_pending() -> bool {
+    OUTPUT.with(|slot| slot.try_borrow().is_ok_and(|s| s.as_ref().is_some_and(|o| o.notice.is_none())))
+}
+
+pub(super) fn acknowledge_notice(allow: bool) {
+    OUTPUT.with(|slot| {
+        if let Ok(mut state)=slot.try_borrow_mut() {
+            if let Some(out)=state.as_mut() {out.set_notice(allow);}
+        }
+    })
+}
+
 pub(super) fn url() -> Option<String> {
     OUTPUT.with(|slot| slot.try_borrow().ok()?.as_ref().map(|o| o.url.clone()))
 }
@@ -128,6 +157,12 @@ pub(super) fn watching() -> bool {
                 .is_some_and(|o| o.feed.viewers.load(Ordering::Relaxed) != 0)
         })
     })
+}
+
+pub(super) fn note_snapshot(snap:&media::Snapshot){
+    OUTPUT.with(|slot|if let Ok(mut state)=slot.try_borrow_mut(){
+        if let Some(out)=state.as_mut(){out.invalidate_snapshot(snap);}
+    });
 }
 
 pub(super) fn tick(frame: bool) {
@@ -151,6 +186,9 @@ pub(super) fn tick(frame: bool) {
                     out.clear();
                     return;
                 }
+                // Invalidate stale text even on a clock tick that does not
+                // paint a new frame (privacy/settings/recording may have changed).
+                out.prepare_recording(app);
                 if !frame {
                     return;
                 }
@@ -213,22 +251,109 @@ impl Output {
             feed,
             renderer: None,
             due: None,
+            notice: None,
+            local_text: None,
+            remote:None, recording:None, rendered_kind:RenderedKind::Metadata,
         })
+    }
+
+    fn reset_renderer(&mut self) {
+        self.renderer = None;
+        self.rendered_kind=RenderedKind::Metadata;
+        // Clear the last published pixels as well as GDI text/transition caches.
+        *self.feed.latest.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        self.feed.changed.notify_all();
     }
 
     fn clear(&mut self) {
         self.due = None;
-        if self.renderer.take().is_some() {
-            *self.feed.latest.lock().unwrap_or_else(|e| e.into_inner()) = None;
-            self.feed.changed.notify_all();
+        self.local_text = None;
+        self.remote=None;self.recording=None;
+        self.reset_renderer();
+    }
+
+    fn set_notice(&mut self, allow: bool) {
+        // Exactly one decision for this enabled Output. Toggling OBS off
+        // drops it entirely; only a new Output may ask again.
+        if self.notice.is_some() {return;}
+        self.notice = Some(allow);
+        self.clear();
+    }
+
+    fn local_lyrics(&mut self, source:&App, read:impl FnOnce(&lyrics::Track)->Option<lyrics::Lyrics>) -> Option<Arc<lyrics::Lyrics>> {
+        if self.notice!=Some(true) || !source.set.show_text || source.set.text_mode!=3 {
+            self.local_text=None;
+            return None;
+        }
+        let Some(mut track)=lyrics::Track::from_snapshot(&source.snap) else {
+            self.local_text=None;
+            return None;
+        };
+        track.priority=preferred_text(&source.set);
+        track.precise=source.set.lyric_timing()<2;
+        let now=Instant::now();
+        if self.local_text.as_ref().is_none_or(|old|old.track!=track || now.saturating_duration_since(old.checked_at)>=Duration::from_secs(2)) {
+            // This call is only the caller's local LRC/SRT store, not any
+            // provider, translated view, desktop cache or speculative queue.
+            let text=read(&track).filter(|l|l.local_file && l.translated_by.is_none()).map(Arc::new);
+            self.local_text=Some(LocalText{track,checked_at:now,text});
+        }
+        self.local_text.as_ref().and_then(|entry|entry.text.clone())
+    }
+
+    fn invalidate_snapshot(&mut self,snap:&media::Snapshot){
+        if self.recording.as_ref().is_some_and(|old|!old.matches_snapshot(snap)){
+            self.clear(); // clear published pixels before the next render/lookup
         }
     }
 
+    fn prepare_recording(&mut self, source:&App)->Option<lyrics::obs_lrclib::Recording>{
+        let next=lyrics::obs_lrclib::Recording::from_snapshot(&source.snap,source.set.lyric_timing()<2);
+        if self.recording!=next {
+            self.clear();self.recording=next.clone();
+        }
+        if self.notice!=Some(true)||!source.set.show_text||source.set.text_mode!=3||next.is_none(){
+            self.local_text=None;self.remote=None;
+            if self.rendered_kind!=RenderedKind::Metadata {self.reset_renderer();}
+        }else if source.set.local_only||lyrics::local_only(){
+            self.remote=None;
+            if self.rendered_kind==RenderedKind::Lrclib {self.reset_renderer();}
+        }
+        next
+    }
+
     fn render(&mut self, source: &App) {
+        self.render_with_sources(source, crate::lyric_languages::local, |out,recording|{
+            out.remote.get_or_insert_with(lyrics::obs_lrclib::Client::new).current(recording)
+        });
+    }
+
+    // The local-only legacy tests never cause a network request.
+    #[cfg(test)]
+    fn render_with_local(&mut self,source:&App,read:impl FnOnce(&lyrics::Track)->Option<lyrics::Lyrics>){
+        self.render_with_sources(source,read,|_,_|None);
+    }
+
+    fn render_with_sources(&mut self,source:&App,
+        read_local:impl FnOnce(&lyrics::Track)->Option<lyrics::Lyrics>,
+        read_remote:impl FnOnce(&mut Self,&lyrics::obs_lrclib::Recording)->Option<lyrics::obs_lrclib::View>){
         if !source.snap.has_session {
             self.clear();
             return;
         }
+        let recording=self.prepare_recording(source);
+        let local=self.local_lyrics(source,read_local);
+        let (kind,selected)=if local.is_some(){
+            self.remote=None;(RenderedKind::Local,local)
+        }else if self.notice==Some(true)&&source.set.show_text&&source.set.text_mode==3
+            &&!source.set.local_only&&!lyrics::local_only(){
+            let remote=recording.as_ref().and_then(|r|read_remote(self,r).and_then(|v|v.for_recording(r)));
+            if remote.is_some(){(RenderedKind::Lrclib,remote)}else{(RenderedKind::Metadata,None)}
+        }else{
+            self.remote=None;(RenderedKind::Metadata,None)
+        };
+        if self.rendered_kind!=kind{self.reset_renderer();}
+        self.rendered_kind=kind;
         // Use the same strip renderer with its own fixed canvas, even when
         // the taskbar is hidden by a game or the user disables that screen.
         let app = self.renderer.get_or_insert_with(|| Box::new(App::new()));
@@ -243,7 +368,7 @@ impl Output {
         app.scale = 2.;
         app.strip_h = HEIGHT;
         app.direction = source.direction;
-        app.next_teaser = source.next_teaser.clone();
+        app.next_teaser = None; // Never carry an online queue/teaser into OBS.
         // The taskbar's animation scheduler can reset last_frame on a
         // new snapshot. Advance this independent clock before it does.
         let now = Instant::now();
@@ -253,7 +378,8 @@ impl Output {
             snap.captured_at = Some(source.snap_at);
             app.on_snapshot(snap);
         }
-        app.lookup = source.lookup.clone(); app.subtitle=source.subtitle.clone();
+        app.lookup = selected.map(lyrics::Lookup::Synced);
+        app.subtitle = None; // no provider- or machine-translated text in OBS
         app.update_text();
         app.last_frame = now;
         app.ambient_time += dt;
@@ -511,6 +637,9 @@ mod tests {
             feed: Arc::default(),
             renderer: None,
             due: None,
+            notice: None,
+            local_text: None,
+            remote:None, recording:None, rendered_kind:RenderedKind::Metadata,
         };
         out.render(&source);
         let widget = out.feed.latest.lock().unwrap().clone().unwrap();
@@ -530,6 +659,119 @@ mod tests {
         source.snap.has_session = false;
         out.render(&source);
         assert!(out.feed.latest.lock().unwrap().is_none());
+    }
+
+    fn test_output()->Output{
+        Output{url:String::new(),feed:Arc::default(),renderer:None,due:None,
+            notice:None,local_text:None,remote:None,recording:None,rendered_kind:RenderedKind::Metadata}
+    }
+
+    #[test]
+    fn obs_rights_filters_before_pixels_and_resets_local_cache() {
+        let mut source=session();
+        source.set.text_mode=3;source.set.show_text=true;
+        source.snap.title="QA fictional song".into();source.snap.artist="QA fictional artist".into();
+        source.snap.dur_ms=30_000;source.snap.pos_ms=500;source.snap_at=Instant::now();
+        let remote=Arc::new(lyrics::parse_lrc("[00:00.00]QA NETWORK ROW"));
+        source.lookup=Some(lyrics::Lookup::Synced(remote.clone()));
+        source.subtitle=Some(remote.clone());
+        source.next_teaser=Some("QA REMOTE TEASER".into());
+        let mut local=lyrics::parse_lrc("[00:00.00]QA OWN ORIGINAL");
+        local.local_file=true;
+        let mut out=test_output();
+        out.render_with_local(&source, |_|panic!("metadata-only OBS must not read any lyrics"));
+        let app=out.renderer.as_ref().unwrap();
+        assert!(app.lookup.is_none() && app.subtitle.is_none() && app.next_teaser.is_none());
+        assert!(!app.text.contains("QA NETWORK") && !app.text.contains("QA REMOTE"));
+        out.set_notice(true);
+        assert!(out.renderer.is_none() && out.local_text.is_none() && out.feed.latest.lock().unwrap().is_none());
+        out.render_with_local(&source, |_|Some(local.clone()));
+        assert!(matches!(&out.renderer.as_ref().unwrap().lookup,
+            Some(lyrics::Lookup::Synced(l)) if l.local_file && l.translated_by.is_none()));
+        assert!(out.renderer.as_ref().unwrap().subtitle.is_none());
+        out.render_with_local(&source, |_|panic!("same recording should reuse bounded local cache"));
+        out.set_notice(false);assert_eq!(out.notice,Some(true),"one decision per enabled session");
+        let mut out=test_output();out.set_notice(false);out.set_notice(true);
+        assert_eq!(out.notice,Some(false),"declined session cannot reopen transitively");
+        out.render_with_local(&source, |_|panic!("declined notice must not read local files"));
+        assert!(out.renderer.as_ref().unwrap().lookup.is_none());
+        let mut out=test_output();out.set_notice(true);
+        let mut translated=local.clone();translated.translated_by=Some("LRCLIB");
+        out.render_with_local(&source, |_|Some(translated));
+        assert!(out.renderer.as_ref().unwrap().lookup.is_none(),"even a mislabelled translated local view is rejected");
+        let mut out=test_output();out.set_notice(true);
+        out.render_with_local(&source, |_|Some(local));
+        source.snap.title="QA different song".into();source.snap_at=Instant::now();
+        out.invalidate_snapshot(&source.snap);
+        assert!(out.feed.latest.lock().unwrap().is_none(),"old lyrics pixels cleared at track event");
+        out.render_with_local(&source, |_|None);
+        assert!(out.renderer.as_ref().unwrap().lookup.is_none());
+        assert!(!out.renderer.as_ref().unwrap().text.contains("QA OWN"));
+        assert!(matches!(&source.lookup,Some(lyrics::Lookup::Synced(l)) if Arc::ptr_eq(l,&remote)));
+        assert!(source.subtitle.as_ref().is_some_and(|l|Arc::ptr_eq(l,&remote)));
+        assert_eq!(source.next_teaser.as_deref(),Some("QA REMOTE TEASER"));
+    }
+
+    #[test]
+    fn obs_verified_lrclib_only_after_notice_and_never_stale_or_remote_translation(){
+        struct Restore(bool);impl Drop for Restore{fn drop(&mut self){lyrics::set_local_only(self.0);}}
+        let _restore=Restore(lyrics::local_only());lyrics::set_local_only(false);
+        let mut source=session();source.set.text_mode=3;source.set.show_text=true;source.set.local_only=false;
+        source.snap.title="QA fictional song".into();source.snap.artist="QA fictional artist".into();
+        source.snap.album="QA fictional album".into();source.snap.source="QA Player".into();source.snap.shuffle_session=10;
+        source.snap.dur_ms=30_000;source.snap.pos_ms=500;source.snap_at=Instant::now();
+        let desktop=Arc::new(lyrics::parse_lrc("[00:00.00]QA OTHER PROVIDER"));
+        source.lookup=Some(lyrics::Lookup::Synced(desktop.clone()));source.subtitle=Some(desktop.clone());
+        source.next_teaser=Some("QA OTHER TEASER".into());
+        let record=lyrics::obs_lrclib::Recording::from_snapshot(&source.snap,source.set.lyric_timing()<2).unwrap();
+        let json=r#"{"id":81,"trackName":"QA fictional song","artistName":"QA fictional artist","albumName":"QA fictional album","duration":30,"instrumental":false,"syncedLyrics":"[00:00.00]<00:00.00>QA <00:01.00>invented <00:02.00>original<00:03.00>\n[00:10.00]QA next original"}"#;
+        let exact=lyrics::obs_lrclib::fixture_view(&record,json,false).unwrap();
+        let mut out=test_output();out.render_with_sources(&source,|_|panic!("pending"),|_,_|panic!("pending"));
+        assert!(out.renderer.as_ref().unwrap().lookup.is_none());
+        out.set_notice(true);
+        out.render_with_sources(&source,|_|None,|_,_|Some(exact.clone()));
+        let app=out.renderer.as_ref().unwrap();
+        assert!(matches!(&app.lookup,Some(lyrics::Lookup::Synced(l)) if !l.local_file&&l.is_original_text()&&l.lines[0].text=="QA invented original"));
+        assert!(app.subtitle.is_none()&&app.next_teaser.is_none()&&!app.text.contains("OTHER"));
+        assert!(out.rendered_kind==RenderedKind::Lrclib);
+        // Existing local file has precedence and never requests LRCLIB.
+        let mut local=lyrics::parse_lrc("[00:00.00]QA supplied local");local.local_file=true;
+        let mut local_first=test_output();local_first.set_notice(true);
+        local_first.render_with_sources(&source,|_|Some(local),|_,_|panic!("local must win"));
+        assert!(matches!(&local_first.renderer.as_ref().unwrap().lookup,Some(lyrics::Lookup::Synced(l)) if l.local_file));
+        // Explicit unknown / translated provenance cannot create a typed view.
+        for bad in [json.replace("\"instrumental\":false","\"provider\":\"NetEase\",\"instrumental\":false"),
+            json.replace("\"instrumental\":false","\"translatedBy\":\"Remote\",\"instrumental\":false")]{
+            assert!(lyrics::obs_lrclib::fixture_view(&record,&bad,false).is_none());
+        }
+        let expired=lyrics::obs_lrclib::fixture_view(&record,json,true).unwrap();
+        out.render_with_sources(&source,|_|None,|_,_|Some(expired));
+        assert!(out.renderer.as_ref().unwrap().lookup.is_none());
+        out.render_with_sources(&source,|_|None,|_,_|Some(exact.clone()));
+        source.snap.shuffle_session+=1;source.snap_at=Instant::now();
+        out.invalidate_snapshot(&source.snap);
+        assert!(out.feed.latest.lock().unwrap().is_none());
+        out.render_with_sources(&source,|_|None,|_,_|Some(exact.clone()));
+        assert!(out.renderer.as_ref().unwrap().lookup.is_none());
+        source.snap.shuffle_session-=1;source.snap_at=Instant::now();
+        out.render_with_sources(&source,|_|None,|_,_|Some(exact.clone()));
+        // Local-only is the same existing network privacy policy, even for
+        // an already cached/acknowledged remote result.
+        source.set.local_only=true;
+        out.prepare_recording(&source);assert!(out.feed.latest.lock().unwrap().is_none());
+        out.render_with_sources(&source,|_|None,|_,_|panic!("local-only must not request"));
+        assert!(out.renderer.as_ref().unwrap().lookup.is_none());
+        source.set.local_only=false;lyrics::set_local_only(true);
+        out.render_with_sources(&source,|_|None,|_,_|panic!("global local-only must not request"));
+        assert!(out.renderer.as_ref().unwrap().lookup.is_none());
+        lyrics::set_local_only(false);
+        let mut denied=test_output();denied.set_notice(false);denied.set_notice(true);
+        denied.render_with_sources(&source,|_|panic!("denied"),|_,_|panic!("denied"));
+        assert!(denied.renderer.as_ref().unwrap().lookup.is_none());
+        let mut restarted=test_output();
+        restarted.render_with_sources(&source,|_|panic!("restored pending"),|_,_|panic!("restored pending"));
+        assert!(restarted.renderer.as_ref().unwrap().lookup.is_none());
+        assert!(matches!(&source.lookup,Some(lyrics::Lookup::Synced(l)) if Arc::ptr_eq(l,&desktop)));
     }
 
     #[test]

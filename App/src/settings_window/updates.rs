@@ -1,5 +1,7 @@
 //! Public release metadata only. The main UI thread owns process-wide state;
 //! no worker touches HWNDs or installs files.
+#[path="updater_ui/mod.rs"] mod ui;
+pub(super) unsafe fn restore_hidden(hwnd:HWND){ui::restore::hidden_owner(hwnd)}
 use super::*;
 use std::sync::mpsc::{self, TryRecvError};
 use windows::Win32::Networking::WinHttp::*;
@@ -13,10 +15,8 @@ const UNAVAILABLE: &str = "Нет доступных публичных выпу
 const RETRY: &str = "Не удалось связаться с GitHub. Проверьте подключение и повторите попытку.";
 const LIMITED: &str = "GitHub временно ограничил запросы. Попробуйте позже.";
 const INVALID: &str = "Не удалось определить версию выпуска на GitHub.";
-const OPEN_ERROR: &str = "Не удалось открыть страницу выпуска в браузере.";
 const LIMIT: usize = 1024 * 1024;
 const DEADLINE: Duration = Duration::from_secs(18);
-const TAG_URL: &str = "https://github.com/lawerudge/WaveBar/releases/tag/";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Check {
@@ -258,19 +258,9 @@ pub(super) unsafe fn sync(hwnd: HWND) {
     }
 }
 
-fn release_page(tag: &str) -> Option<String> {
-    version(tag)?;
-    Some(format!("{TAG_URL}{tag}"))
-}
-
 unsafe fn open(hwnd: HWND) {
     let tag = STATE.with(|s| s.borrow().tag.clone());
-    if let Some(address) = tag.as_deref().and_then(release_page) {
-        let page = HSTRING::from(address);
-        if ShellExecuteW(Some(hwnd), w!("open"), &page, None, None, SW_SHOWNORMAL).0 as isize <= 32 {
-            message(hwnd, OPEN_ERROR);
-        }
-    }
+    if let Some(tag)=tag { ui::show(hwnd,&tag); }
 }
 
 pub(super) unsafe fn activate(hwnd: HWND) {
@@ -377,11 +367,7 @@ pub(super) unsafe fn poll(hwnd: HWND) {
     if reply.is_some() || expired {sync(hwnd);}
     let Some((status,Origin::Detailed))=reply else {return;};
     let key=match status {
-        Check::New(tag) => {
-            let body = format!("{}\n{}\n\n{}", loc::tr(AVAILABLE), label(&tag), loc::tr("Открыть выпуск на GitHub?"));
-            if popup::ask(hwnd, loc::tr(CHECK), &body, false) == IDYES { open(hwnd); }
-            return;
-        }
+        Check::New(_) => {open(hwnd);return;}
         Check::Current => LATEST,
         Check::Unavailable => UNAVAILABLE,
         Check::Limited => LIMITED,
@@ -431,8 +417,6 @@ mod tests {
     }
     #[test]
     fn only_the_confirmed_repository_can_open() {
-        assert_eq!(release_page("v1.1").as_deref(), Some("https://github.com/lawerudge/WaveBar/releases/tag/v1.1"));
-        assert!(release_page("v1.1/../../../another-project").is_none());
         let reply = r#"{"url":"https://api.github.com/repos/lawerudge/WaveBar/releases/12","author":{"id":12},"assets":[{"name":"test.zip"}],"draft":false,"prerelease":false,"tag_name":"v99.1","body":"Markdown: \\n# Test"}"#;
         assert_eq!(evaluate(200,reply.as_bytes()),Check::New("v99.1".into()));
     }

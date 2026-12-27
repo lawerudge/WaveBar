@@ -103,13 +103,17 @@ internal sealed class OwnedFiles : IDisposable {
       if(!p.StartsWith(root+"\\",StringComparison.OrdinalIgnoreCase))throw new IOException("Outside installation");return p;}
     internal IEnumerable<string> StageNames(){var names=Names(root,32000).Where(i=>(i.attrs&DIR)!=0&&i.name.StartsWith(".wavebar-prepare-v2-",StringComparison.Ordinal)).Select(i=>i.name).ToArray();if(names.Length>64)throw new IOException("Too many staging directories");return names;}
     internal string ReadSmallPlain(string rel,int max){
+      byte[] bytes=ReadSmallBytes(rel,max);
+      return bytes==null?null:new UTF8Encoding(false,true).GetString(bytes);
+    }
+    internal byte[] ReadSmallBytes(string rel,int max){
       string p=Full(rel),d=Path.GetDirectoryName(p);if(!Pin(d))return null;
       using(var h=Child(d,Path.GetFileName(p),READ,0)){
         if(h==null)return null;Info i;if(!GetFileInformationByHandle(h,out i)||(i.attributes&(DIR|LINK))!=0)throw new IOException("Unsafe marker");
         using(var st=new FileStream(h,FileAccess.Read,4096,false)){
           if(st.Length>max)throw new IOException("Oversized marker");byte[] b=new byte[(int)st.Length];int n=0,k;
           while(n<b.Length&&(k=st.Read(b,n,b.Length-n))>0)n+=k;
-          if(n!=b.Length)throw new IOException("Short marker");return new UTF8Encoding(false,true).GetString(b);
+          if(n!=b.Length)throw new IOException("Short marker");return b;
         }
       }
     }

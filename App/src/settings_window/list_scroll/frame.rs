@@ -1,6 +1,41 @@
 //! One complete premultiplied BGRA image per frame; no scroll blits or partial
 //! row damage. A bounded cache holds immutable row images, never viewport pixels.
 use super::*;
+
+// A no-op expansion in shipped builds. In the opt-in native timing test only,
+// independently timestamp successful native submissions before the pump resumes.
+#[cfg(not(test))]
+macro_rules! probe_submit {($frame:expr,$session:expr,$call:expr) => {$call};}
+#[cfg(test)]
+macro_rules! probe_submit {($frame:expr,$session:expr,$call:expr) => {{
+    let accepted=$call;
+    if accepted { timing_probe::accepted($frame,$session); }
+    accepted
+}};}
+#[cfg(test)]
+pub(crate) mod timing_probe {
+    use super::*;
+    #[derive(Clone,Copy)]
+    pub(crate) struct Accepted {pub list:HWND,pub start:Instant,pub phase:f64,pub at:Instant,pub rows:i32}
+    thread_local!{static CAPTURE:RefCell<Option<Vec<Accepted>>>=const{RefCell::new(None)};}
+    pub(crate) struct Capture;
+    impl Drop for Capture{fn drop(&mut self){CAPTURE.with(|c|*c.borrow_mut()=None);}}
+    pub(crate) fn begin()->Capture{CAPTURE.with(|c|{assert!(c.borrow().is_none());*c.borrow_mut()=Some(Vec::new());});Capture}
+    pub(crate) fn frames(list:HWND,start:Instant)->Vec<Accepted>{
+        CAPTURE.with(|c|c.borrow().as_ref().expect("native timing capture").iter().filter(|x|x.list==list&&x.start==start).copied().collect())
+    }
+    pub(super) unsafe fn accepted(frame:&Frames,s:Session){
+        let at=Instant::now();
+        CAPTURE.with(|buf|{
+            let mut slot=buf.borrow_mut();let Some(v)=slot.as_mut() else{return};
+            if !IsWindowVisible(s.list).as_bool(){return}
+            let w=frame.target.w;let mut rows=0;
+            for y in 0..frame.target.h {if (*frame.target.bits.add((y*w+w/2)as usize)>>24)>0{rows+=1;}}
+            v.push(Accepted{list:s.list,start:s.start,phase:s.reveal,at,rows});
+        });
+    }
+}
+
 use std::collections::VecDeque;
 const HIDE_PROFILE_RULE:u8=16;
 struct Tile { index:i32, state:u8, surface:Surface }
@@ -143,6 +178,6 @@ impl Frames {
         let size=SIZE{cx:self.target.w,cy:self.target.h};let origin=POINT::default();
         let blend=BLENDFUNCTION{BlendOp:AC_SRC_OVER as u8,BlendFlags:0,
             SourceConstantAlpha:255,AlphaFormat:AC_SRC_ALPHA as u8};
-        UpdateLayeredWindow(s.list,None,None,Some(&size),Some(self.target.dc),Some(&origin),COLORREF(0),Some(&blend),ULW_ALPHA).is_ok()
+        probe_submit!(self,s,UpdateLayeredWindow(s.list,None,None,Some(&size),Some(self.target.dc),Some(&origin),COLORREF(0),Some(&blend),ULW_ALPHA).is_ok())
     }
 }

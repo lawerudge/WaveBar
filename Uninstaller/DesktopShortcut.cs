@@ -10,8 +10,8 @@ using System.Runtime.InteropServices.ComTypes;
 
 // The fixed per-user shortcut is optional, separately owned, and never enters package.tsv.
 internal static class DesktopShortcut {
-    internal const string Leaf="WaveBar 1.0.lnk", Marker=".wavebar-desktop-shortcut-v1";
-    const string App="WaveBar-1.0.exe", Created="Created", Already="Already present", Conflict="Retained conflict", Unavailable="Unavailable", Removed="Removed", Absent="Not present";
+    internal const string Leaf="WaveBar.lnk", Marker=".wavebar-desktop-shortcut-v1";
+    const string App="WaveBar.exe", Created="Created", Already="Already present", Conflict="Retained conflict", Unavailable="Unavailable", Removed="Removed", Absent="Not present";
     const int MaxLink=65536, MaxMarker=2048;
     static readonly UTF8Encoding Utf8=new UTF8Encoding(false,true);
     static string Hash(byte[] b){using(var h=SHA256.Create())return BitConverter.ToString(h.ComputeHash(b)).Replace("-","").ToLowerInvariant();}
@@ -55,7 +55,7 @@ internal static class DesktopShortcut {
     static byte[] LinkBytes(string root){
         object link=MakeLink();IStream stream=null;IntPtr read=IntPtr.Zero;
         try{
-            var shell=(IShellLinkW)link;shell.SetPath(Path.Combine(root,App));shell.SetArguments("");shell.SetWorkingDirectory(root);shell.SetDescription("WaveBar 1.0");shell.SetShowCmd(1);
+            var shell=(IShellLinkW)link;shell.SetPath(Path.Combine(root,App));shell.SetArguments("");shell.SetWorkingDirectory(root);shell.SetDescription("WaveBar");shell.SetShowCmd(1);
             CreateStreamOnHGlobal(IntPtr.Zero,true,out stream);((IPersistStream)link).Save(stream,true);
             System.Runtime.InteropServices.ComTypes.STATSTG info;stream.Stat(out info,1);
             if(info.cbSize<76||info.cbSize>MaxLink)throw new IOException("Unexpected shortcut size");

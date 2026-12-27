@@ -13,8 +13,8 @@ using System.Drawing.Drawing2D;
 using Microsoft.Win32;
 
 internal static class Uninstall {
- internal const string App="WaveBar-1.0.exe";
- internal const string KeyBase=@"Software\Microsoft\Windows\CurrentVersion\Uninstall\WaveBar-1.0";
+ internal const string App="WaveBar.exe";
+ internal const string KeyBase=@"Software\Microsoft\Windows\CurrentVersion\Uninstall\WaveBar-Portable";
  static bool Same(string a,string b){return String.Equals(a,b,StringComparison.OrdinalIgnoreCase);}
  internal static string Command(string root){return "\""+Path.Combine(root,"Uninstall.exe")+"\" --from-windows";}
  internal static bool IsOwnArp(string root,string install,string cmd){return Same(install,root)&&Same(cmd,Command(root));}
@@ -47,7 +47,9 @@ internal static class Uninstall {
    }
  }
  internal static void PackagePlan(OwnedFiles plan,bool includeMain=true,bool removeLocalModels=false){
-   foreach(var f in OwnedFiles.Resource("package.tsv"))if(includeMain||f.rel!=App)plan.Plan(f);
+   var embedded=OwnedFiles.Resource("package.tsv");
+   SignedRemovalReceipt.AddIfOwned(plan,embedded);
+   foreach(var f in embedded)if(includeMain||f.rel!=App)plan.Plan(f);
    if(removeLocalModels)LanguageMaintenance.AddModels(plan,true);
  }
  // Exact removal engine shared by the real UI and private native fixture. The
@@ -171,7 +173,7 @@ internal sealed class UninstallDialog:Form {
        if(t==null)throw new ArgumentNullException("translate");
        folder=root;message=msg;isMain=root!=null;confirm=confirmShared;translate=t;fixture=testScale>0;fixtureScale=testScale;fixtureWork=testArea;
        logo=Logo();
-       Text="WaveBar 1.0";AccessibleName=Text;ShowInTaskbar=true;FormBorderStyle=FormBorderStyle.None;MaximizeBox=false;MinimizeBox=false;AutoScaleMode=AutoScaleMode.None;StartPosition=FormStartPosition.CenterScreen;BackColor=Canvas;ForeColor=Ink;KeyPreview=false;
+       Text="WaveBar 1.1";AccessibleName=Text;ShowInTaskbar=true;FormBorderStyle=FormBorderStyle.None;MaximizeBox=false;MinimizeBox=false;AutoScaleMode=AutoScaleMode.None;StartPosition=FormStartPosition.CenterScreen;BackColor=Canvas;ForeColor=Ink;KeyPreview=false;
        SetStyle(ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw|ControlStyles.UserPaint,true);
        viewport=new Panel{AutoScroll=false,BackColor=Canvas,TabStop=false};content=new Panel{BackColor=Canvas,AutoScroll=false,TabStop=false};
        viewport.Controls.Add(content);Controls.Add(viewport);
