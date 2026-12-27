@@ -13,6 +13,12 @@ using System.Threading;
 using System.Windows.Automation;
 public static class WaveSetupWindow {
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [StructLayout(LayoutKind.Sequential)] private struct LastInput { public uint Size, Tick; }
+  [DllImport("user32.dll")] private static extern bool GetLastInputInfo(ref LastInput input);
+  public static long InputStamp() {
+    var input=new LastInput(); input.Size=(uint)Marshal.SizeOf(typeof(LastInput));
+    return GetLastInputInfo(ref input) ? (long)input.Tick : -1;
+  }
   [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr hwnd, int cmd);
   public static bool OwnedBy(IntPtr hwnd, IntPtr owner) {
     for (int i=0; i<10 && hwnd!=IntPtr.Zero; ++i) {
@@ -55,13 +61,13 @@ function Same-Page([string]$a,[string]$b) {
 }
 # Inspect only native toolbar fields. A document may contain edits or even
 # its own toolbars. Walk all the way back to this exact window before use.
-function Address-Edit($window) {
+function Address-Edit($window,[string]$expected=$env:WAVE_MARKER_FILE) {
     $found=$null
     foreach ($kind in $type::Edit,$type::ComboBox) {
         $nodes=$window.FindAll($scope,[System.Windows.Automation.PropertyCondition]::new($element::ControlTypeProperty,$kind))
         foreach ($edit in $nodes) {
             if (!(Visible $edit) -or $edit.Current.ProcessId -ne $window.Current.ProcessId) {continue}
-            if (!(Marker-Address (Get-Value $edit) $env:WAVE_MARKER_FILE)) {continue}
+            if (!(Marker-Address (Get-Value $edit) $expected)) {continue}
             $node=$edit; $tool=$false
             for ($i=0;$i -lt 24 -and $node;$i++) {
                 if ($node.Current.ControlType -eq $type::Document) {break}
@@ -83,6 +89,44 @@ function Address-Edit($window) {
 function Marker-Title([string]$name,[string]$marker) {
     return $marker -and ($name -ceq $marker -or $name.StartsWith("$marker - ",[StringComparison]::Ordinal) -or
         $name.StartsWith("$marker $([char]0x2014) ",[StringComparison]::Ordinal) -or $name.StartsWith("$marker $([char]0x2013) ",[StringComparison]::Ordinal))
+}
+# Only a unique native tab under this exact browser window is eligible. A
+# tab/list embedded by a web page is never browser chrome, even with its name.
+function Find-OwnedTab($win,[string]$title) {
+    $found=$null
+    try {
+        $items=$win.FindAll($scope,[System.Windows.Automation.PropertyCondition]::new($element::ControlTypeProperty,$type::TabItem))
+        foreach ($item in $items) {
+            if (!(Visible $item) -or $item.Current.ProcessId -ne $win.Current.ProcessId -or !(Marker-Title $item.Current.Name $title)) {continue}
+            $node=$item; $strip=$null
+            for ($i=0;$i -lt 24 -and $node;$i++) {
+                if ($node.Current.ControlType -eq $type::Document) {break}
+                if ([System.Windows.Automation.Automation]::Compare($node,$win)) {
+                    if ($strip) {
+                        if ($found) {return $null}
+                        $pattern=$item.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern)
+                        $found=[pscustomobject]@{tab=$item;selection=$pattern;strip=$strip}
+                    }
+                    break
+                }
+                if (!$strip -and $node.Current.ControlType -eq $type::Tab) {$strip=$node}
+                $node=[System.Windows.Automation.TreeWalker]::RawViewWalker.GetParent($node)
+            }
+        }
+        return $found
+    } catch {return $null}
+}
+function Same-TabStrip($a,$b) {return [System.Windows.Automation.Automation]::Compare($a,$b)}
+function Pair-Foreground([IntPtr]$hwnd) {return [WaveSetupWindow]::GetForegroundWindow() -eq $hwnd}
+function Select-OwnedTab($from,$to,[string]$title,[IntPtr]$hwnd) {
+    try {
+        if (!$from -or !$to -or !(Visible $from.tab) -or !(Visible $to.tab) -or
+            !(Pair-Foreground $hwnd) -or !(Same-TabStrip $from.strip $to.strip) -or
+            !$from.selection.Current.IsSelected -or $to.selection.Current.IsSelected -or
+            !(Marker-Title $to.tab.Current.Name $title) -or !(Pair-Foreground $hwnd)) {return $false}
+        $to.selection.Select()
+        return $true
+    } catch {return $false}
 }
 function Own-Focus($win,$bar,[IntPtr]$hwnd) {
     return (Visible $bar) -and $bar.Current.HasKeyboardFocus -and
@@ -252,6 +296,7 @@ $begin=[DateTime]::UtcNow
 $limit=$begin.AddSeconds($(if($navOnly){42}else{90}))
 $pageH=[IntPtr]::Zero; $picker=[IntPtr]::Zero
 $opened=$false; $asked=$false; $filled=$false; $attempted=$false; $navigated=$false
+$pairGuide=$null; $pairMarker=$null; $pairPending=$false; $pairUntil=$null; $seenGuideH=[IntPtr]::Zero; $inputStamp=-1
 $leftPickerAt=$null; $askedAt=$null; $candidateAt=$null; $pagePid=0
 $deadline=$begin.AddSeconds(25); $developerBy=$null; $observedManagerAt=$null; $manualPicker=$false
 while ([DateTime]::UtcNow -lt $limit) {
@@ -260,6 +305,7 @@ while ([DateTime]::UtcNow -lt $limit) {
     if (!$opened -and $now -gt $deadline) {exit 6}
     if ($asked -and !$picker.ToInt64() -and (Picker-WaitExpired $askedAt $now)) {exit 8}
     $front=[WaveSetupWindow]::GetForegroundWindow()
+    if ($seenGuideH.ToInt64() -and $front -ne $seenGuideH) {exit 4}
     if (!$front.ToInt64()) {if ($pageH.ToInt64()) {exit 4};continue}
     try {
         $win=$element::FromHandle($front)
@@ -272,15 +318,55 @@ while ([DateTime]::UtcNow -lt $limit) {
         }
         if (!$pageH.ToInt64()) {
             if ($env:WAVE_ONLY_PID -and $pidOfWindow -ne [int]$env:WAVE_ONLY_PID) {continue}
+            if ($seenGuideH.ToInt64() -and !(Marker-Title $win.Current.Name $env:WAVE_PAIR_TITLE)) {exit 4}
+            if ($navOnly -and $env:WAVE_PAIR_TITLE -and $env:WAVE_PAIR_GUIDE -and
+                (Marker-Title $win.Current.Name $env:WAVE_PAIR_TITLE)) {
+                if (!(Address-Edit $win $env:WAVE_PAIR_GUIDE)) {continue}
+                $seenGuideH=$front
+                $guide=Find-OwnedTab $win $env:WAVE_PAIR_TITLE
+                $markerTab=Find-OwnedTab $win $env:WAVE_MARKER
+                if (!$guide -or !$markerTab) {continue}
+                if (!(Marker-Title $win.Current.Name $env:WAVE_PAIR_TITLE) -or !(Address-Edit $win $env:WAVE_PAIR_GUIDE)) {exit 4}
+                if (!(Select-OwnedTab $guide $markerTab $env:WAVE_MARKER $front)) {exit 6}
+                $pairGuide=$guide; $pairMarker=$markerTab; $pairPending=$true
+                $pageH=$front; $pagePid=$pidOfWindow; $pairUntil=$now.AddSeconds(5)
+                continue
+            }
             if (!(Marker-Title $win.Current.Name $env:WAVE_MARKER)) {continue}
             $pageH=$front; $pagePid=$pidOfWindow
+        }
+        if ($pairPending) {
+            if ($front -ne $pageH) {exit 4}
+            if ($now -gt $pairUntil) {exit 6}
+            if (Marker-Title $win.Current.Name $env:WAVE_PAIR_TITLE) {continue}
+            if (!(Marker-Title $win.Current.Name $env:WAVE_MARKER)) {exit 4}
+            $pairPending=$false
         }
         if (!$attempted) {
             if ($front -ne $pageH -or !(Marker-Title $win.Current.Name $env:WAVE_MARKER)) {exit 4}
             $bar=Address-Edit $win
             if (!$bar) {continue} # cold start: retry observation, never the input
+            # A browser may initially foreground our marker rather than the
+            # first (guide) tab. Retain its sibling only when both freshly
+            # tagged tabs are verified in the same native strip, with the
+            # known marker selected and its exact local address still visible.
+            if ($navOnly -and !$pairGuide -and $env:WAVE_PAIR_TITLE -and $env:WAVE_PAIR_GUIDE) {
+                $claimStamp=[WaveSetupWindow]::InputStamp()
+                $guide=Find-OwnedTab $win $env:WAVE_PAIR_TITLE
+                $markerTab=Find-OwnedTab $win $env:WAVE_MARKER
+                if ($guide -and $markerTab -and $claimStamp -ge 0 -and
+                    (Same-TabStrip $guide.strip $markerTab.strip) -and
+                    (Marker-Title $guide.tab.Current.Name $env:WAVE_PAIR_TITLE) -and
+                    (Marker-Title $markerTab.tab.Current.Name $env:WAVE_MARKER) -and
+                    $markerTab.selection.Current.IsSelected -and !$guide.selection.Current.IsSelected -and
+                    (Pair-Foreground $front) -and (Marker-Title $win.Current.Name $env:WAVE_MARKER) -and
+                    (Address-Edit $win $env:WAVE_MARKER_FILE) -and $claimStamp -eq [WaveSetupWindow]::InputStamp()) {
+                    $pairGuide=$guide; $pairMarker=$markerTab
+                }
+            }
             $attempted=$true
             if (!(Navigate-Once $win $bar $front)) {exit 6}
+            if ($pairGuide) {$inputStamp=[WaveSetupWindow]::InputStamp()}
             $navigated=$true; $deadline=[DateTime]::UtcNow.AddSeconds(16)
             continue
         }
@@ -353,8 +439,15 @@ while ([DateTime]::UtcNow -lt $limit) {
             if ($opened) {exit 4}
             continue
         }
-        # No inspection or interaction below this point in explicit nav-only mode.
-        if ($navOnly) {exit 10}
+        # As soon as the manager is verified, restore the guide only if its
+        # exact tab survives and the user hasn't started interacting. Never
+        # inspect the manager contents or confirm anything in navigation mode.
+        if ($navOnly) {
+            if ($pairGuide -and $inputStamp -ge 0 -and $inputStamp -eq [WaveSetupWindow]::InputStamp()) {
+                [void](Select-OwnedTab $pairMarker $pairGuide $env:WAVE_PAIR_TITLE $front)
+            }
+            exit 10
+        }
         if (!$opened) {$opened=$true; $readyBy=[DateTime]::UtcNow.AddSeconds(8)}
         $listed=Package-Listed $doc $id
         if ($listed -eq 1) {exit 0}

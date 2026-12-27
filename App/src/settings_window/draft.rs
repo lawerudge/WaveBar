@@ -159,7 +159,7 @@ impl Field {
             Priority => [4,0,1,5,2,3].iter().position(|&id|id==s.lyrics_priority).unwrap_or(0) as u32,
             Anchor => s.layout.anchor,
             Drag => editing as u32,
-            Autostart => autostart_enabled() as u32,
+            Autostart => crate::startup::registered() as u32,
             Language => loc::IDS.iter().position(|&id| id == s.lang).unwrap_or(0) as u32,
             UiTheme => appearance::theme_index(s.ui_theme),
             StripTheme => s.strip_theme,
@@ -410,6 +410,7 @@ impl Panel {
     }
 
     pub(super) fn stage(&mut self, field: Field, value: i32, monitor: &str, (s, editing): (Settings, bool)) {
+        if field==Field::Autostart {return;} // A preset or a batch must never register startup.
         if field==Field::SongOffset && (s.song_key.is_none() || s.song_key!=self.edit_song){return}
         let before = field.value(&s, editing);
         self.stage_from(field, value,monitor,before);
@@ -521,6 +522,19 @@ pub(super) fn apply_live(fields: &[(Field, i32)]) {
 }
 
 pub(super) fn stage(field: Field, value: i32) {
+    if field==Field::Autostart {
+        let Some(hwnd)=window() else {return;};
+        let result=crate::startup::configure(value!=0,|other| unsafe {
+            let text=format!("{}\n\n{}",loc::tr(crate::startup::REPLACE),other);
+            popup::ask(hwnd,DISPLAY_RELEASE_NAME,&text,false)==IDYES
+        });
+        match result {
+            Err(error)=>message(hwnd,error.message()),
+            Ok(Some(crate::startup::Approval::Disabled | crate::startup::Approval::Unknown))=>message(hwnd,crate::startup::WINDOWS_STATE),
+            _=>{}
+        }
+        return; // Windows registration is immediate, never part of Apply All / Undo All.
+    }
     let saved = values();
     PANEL.with(|state| {
         if let Some(p) = state.borrow_mut().as_mut() {
@@ -615,15 +629,6 @@ pub(super) fn commit() {
             changes.changes.retain(|c|c.field!=Field::SongOffset);
             stage(Field::SongOffset,n);
             if let Some(hwnd)=window(){message(hwnd,"Не удалось сохранить поправку для песни.");}
-        }
-    }
-    if let Some(on) = changes.value(Field::Autostart, "") {
-        set_autostart(on != 0);
-        if autostart_enabled() != (on != 0) {
-            stage(Field::Autostart, on);
-            if let Some(hwnd) = window() {
-                message(hwnd, "Windows не сохранила настройку автозапуска.");
-            }
         }
     }
     if let Some(on)=changes.value(Field::Obs,"") {

@@ -1,6 +1,66 @@
 use super::*;
 fn rect(left:i32,top:i32,right:i32,bottom:i32)->RECT {RECT{left,top,right,bottom}}
-fn metrics(scale:i32)->Metrics{Metrics{w:320*scale,h:274*scale,pad:5*scale,row:33*scale,count:37,gutter:18*scale}}
+fn metrics(scale:i32)->Metrics{Metrics{w:320*scale,h:274*scale,pad:5*scale,row:33*scale,count:37,gutter:18*scale,rail_gutter:18*scale,rail_pad:5*scale}}
+#[test]
+fn compact_font_and_profile_rail_tightens_only_gaps_preserving_hit_and_thumb_dimensions(){
+    struct Reset(f32);impl Drop for Reset{fn drop(&mut self){UI_SCALE.with(|v|v.set(self.0));}}
+    let _reset=Reset(UI_SCALE.with(|v|v.get()));
+    for scale in [0.6,0.85,1.,1.25,1.5,1.75,2.,2.5,3.]{
+        UI_SCALE.with(|v|v.set(scale));
+        for (width,step) in [(300.,32.),(320.,33.)] {
+            let pad=content_pad();let gutter=gutter_width();
+            let (old_gutter,old_pad)=rail_spacing(false);
+            let (rail_gutter,rail_pad)=rail_spacing(true);
+            let row=px(step);
+            let old=Metrics{w:px(width),h:2*pad+8*row,pad,row,count:22,gutter,rail_gutter:old_gutter,rail_pad:old_pad};
+            let tight=Metrics{rail_gutter,rail_pad,..old};
+            assert_eq!(old.content_h(),tight.content_h());
+            assert_eq!(old.max(),tight.max());
+            assert_eq!(old.thumb_len(),tight.thumb_len());
+            assert_eq!(tight.right()-old.right(),old_gutter-rail_gutter);
+            let y=pad+row*4+row/2;
+            assert_eq!((0..old.w).filter(|x|old.thumb_box(*x,y)).count(),gutter as usize);
+            assert_eq!((0..tight.w).filter(|x|tight.thumb_box(*x,y)).count(),gutter as usize);
+            assert!(tight.hit(tight.right()-1,y,0.).is_some());
+            assert!(tight.hit(tight.right(),y,0.).is_none());
+            let action=inline_action::geometry(RECT{left:pad,top:pad+4*row,right:tight.right()-px(2.),bottom:pad+5*row});
+            assert!(action.bounds.right<tight.right() && !tight.thumb_box(action.bounds.right-1,y));
+            assert_eq!(tight.thumb(0.),rail_pad as f64);
+            assert_eq!(tight.thumb(tight.max()).round() as i32+tight.thumb_len(),tight.h-rail_pad);
+            for pressure in [0.,0.5,1.] {
+                let (x,w)=tight.thumb_horizontal(pressure);
+                let (ox,ow)=old.thumb_horizontal(pressure);
+                assert_eq!(w,ow);
+                assert!(x-tight.right()<=ox-old.right());
+                assert!(tight.w-x-w<=old.w-ox-ow);
+                for q in x..x+w{assert!(tight.thumb_box(q,y));}
+                for top in [tight.rail_pad,tight.h-tight.rail_pad-tight.thumb_len()]{
+                    for yy in top..top+tight.thumb_len(){for xx in x..x+w{
+                        let thumb=frame::edge_alpha(xx,yy,x,top,x+w,top+tight.thumb_len(),(w/2) as f32);
+                        let outer=frame::edge_alpha(xx,yy,0,0,tight.w,tight.h,px(12.) as f32);
+                        assert!(thumb<=outer,"thumb clipped at scale {scale} pressure {pressure}");
+                    }}
+                }
+            }
+            let mut view=View::new(tight,3);
+            let before=view.offset;let top=tight.thumb(before);
+            let touch=top.round() as i32+3;
+            view.begin(tight,touch);
+            assert!((view.offset-before).abs()<1e-8);
+            view.drag(tight,touch+5);
+            assert!((tight.thumb(view.offset)-top-5.).abs()<1e-7);
+            view.drag(tight,tight.h-1);
+            assert_eq!(view.offset,tight.max());
+            view.drag(tight,0);
+            assert_eq!(view.offset,0.);
+            let no_scroll=Metrics{count:4,..tight};
+            assert!(!no_scroll.scrolling());
+            assert_eq!(no_scroll.right(),no_scroll.w-no_scroll.pad);
+            assert!(!no_scroll.thumb_box(no_scroll.right(),y));
+        }
+    }
+}
+
 #[test]
 fn native_menu_opens_on_the_side_with_room() {
     let b=rect(0,0,320,400);
@@ -41,7 +101,7 @@ fn fast_wheel_drag_reversal_has_one_offset_no_duplicate_rows_and_pixel_hit_agree
                 let i=hit.unwrap();assert!(y>=m.y(i,v.offset)&&y<m.y(i,v.offset)+m.row);
                 if let Some(old)=last{assert!(i==old||i==old+1)}last=Some(i);
             }
-            let thumb=m.thumb(v.offset);let recovered=(thumb-m.pad as f64)*m.max()/m.travel() as f64;
+            let thumb=m.thumb(v.offset);let recovered=(thumb-m.rail_pad as f64)*m.max()/m.travel() as f64;
             assert!((recovered-v.offset).abs()<1e-8);
         }
         let nn=v.offset;v.wheel(m,-30.,true,3);assert_eq!(v.offset,v.target);assert!(v.offset>=nn);
@@ -97,15 +157,15 @@ pub(crate) unsafe fn check_drag(control:HWND,list:HWND,_popup:RECT) {
     let shown=m.thumb(s.view.offset);let touch=shown.round() as i32+3;
     send(list,WM_LBUTTONDOWN,WPARAM(1),pack(x,touch));
     assert!((m.thumb(session(list).unwrap().view.offset)-shown).abs()<0.01);
-    let dir=if shown+5.<=((m.pad+m.travel())as f64){1}else{-1};
+    let dir=if shown+5.<=((m.rail_pad+m.travel())as f64){1}else{-1};
     for k in 1..=4 {
         send(list,WM_MOUSEMOVE,WPARAM(1),pack(x,touch+k*dir));
         let v=session(list).unwrap().view;
         assert!((m.thumb(v.offset)-shown-(k*dir) as f64).abs()<0.015);
     }
     send(list,WM_LBUTTONUP,WPARAM(0),pack(x,touch+4*dir));
-    let edge=m.pad-1;send(list,WM_LBUTTONDOWN,WPARAM(1),pack(x,edge));
-    for (dy,expected) in [(1,m.pad+1),(-12,m.pad),(2,m.pad+2)]{
+    let edge=m.rail_pad-1;send(list,WM_LBUTTONDOWN,WPARAM(1),pack(x,edge));
+    for (dy,expected) in [(1,m.rail_pad+1),(-12,m.rail_pad),(2,m.rail_pad+2)]{
         send(list,WM_MOUSEMOVE,WPARAM(1),pack(x,edge+dy));
         assert_eq!(m.thumb(session(list).unwrap().view.offset).round() as i32,expected);
     }
@@ -362,7 +422,7 @@ fn c_reveal_mask_is_monotone_exact_at_rest_and_mirrored_when_above() {
     for scale in [1.0f32,1.25,1.5,2.0] {
         UI_SCALE.with(|v|v.set(scale));
         for h in [px(138.),px(266.)] {
-            let m=Metrics{w:px(320.),h,pad:content_pad(),row:px(32.),count:12,gutter:gutter_width()};
+            let m=Metrics{w:px(320.),h,pad:content_pad(),row:px(32.),count:12,gutter:gutter_width(),rail_gutter:gutter_width(),rail_pad:content_pad()};
             for y in 0..h {
                 let mut last=0;
                 for i in 0..=20 {
@@ -513,7 +573,7 @@ fn c_opening_clock_starts_at_successful_visible_frame_and_recovers_from_a_stall(
     for scale in [1.0f32,1.25,1.5,2.0]{
         UI_SCALE.with(|v|v.set(scale));
         for h in [px(138.),px(234.),px(266.)]{
-            let m=Metrics{w:px(320.),h,pad:content_pad(),row:px(32.),count:12,gutter:gutter_width()};
+            let m=Metrics{w:px(320.),h,pad:content_pad(),row:px(32.),count:12,gutter:gutter_width(),rail_gutter:gutter_width(),rail_pad:content_pad()};
             let open=Instant::now();
             let after_cold=open+Duration::from_millis(250);
             let mut clock=OpeningClock::default();

@@ -195,6 +195,7 @@ pub(super) enum Icon {
     Card,
     Save,
     Download,
+    OpenRelease,
     Chevron(f32),
     Check,
     Warning,
@@ -202,6 +203,7 @@ pub(super) enum Icon {
     Maximize,
     Restore,
     Close,
+    InlineRemove,
 }
 pub(super) unsafe fn icon(dc: HDC, kind: Icon, x: i32, y: i32, size: i32, c: Rgb) {
     use Icon::*;
@@ -213,7 +215,7 @@ pub(super) unsafe fn icon(dc: HDC, kind: Icon, x: i32, y: i32, size: i32, c: Rgb
     };
     surface(dc, rc, |b| {
         let scale = size as f32 / 24.;
-        let thick = if matches!(kind, Minimize | Maximize | Restore | Close) {
+        let thick = if matches!(kind, InlineRemove) { 2.2 } else if matches!(kind, Minimize | Maximize | Restore | Close) {
             1.55
         } else {
             1.9
@@ -365,6 +367,10 @@ pub(super) unsafe fn icon(dc: HDC, kind: Icon, x: i32, y: i32, size: i32, c: Rgb
                 path(&[(15.,10.),(19.,10.)]);
                 path(&[(15.,14.),(18.,14.)]);
             }
+            OpenRelease => {
+                path(&[(4.,20.),(20.,4.)]);
+                path(&[(7.,4.),(20.,4.),(20.,17.)]);
+            }
             Download => {
                 path(&[(12., 3.), (12., 15.)]);
                 path(&[(7., 10.), (12., 15.), (17., 10.)]);
@@ -395,7 +401,7 @@ pub(super) unsafe fn icon(dc: HDC, kind: Icon, x: i32, y: i32, size: i32, c: Rgb
                 path(&rect(4., 8., 16., 20., 1.));
                 path(&[(8., 7.), (8., 4.), (20., 4.), (20., 16.), (17., 16.)]);
             }
-            Close => {
+            Close | InlineRemove => {
                 path(&[(5., 5.), (19., 19.)]);
                 path(&[(5., 19.), (19., 5.)]);
             }
@@ -490,6 +496,7 @@ pub(super) unsafe fn combo_label(hwnd: HWND, dc: HDC, index: usize, name: &str, 
     let (sample,note) = match name.split_once(" · ") {
         Some((auto,base)) if id==0 => (base,auto),
         Some((base,note)) if id<0x40000000 => (base,note),
+        _ if font_removal::from_item(data).is_some() => (name,loc::tr("Личный")),
         _ => (name,""),
     };
     let font=make_font(px(17.),500,face);
@@ -610,7 +617,7 @@ unsafe extern "system" fn skin_proc(
                 return LRESULT(0);
             }
             WM_KEYDOWN | WM_CHAR if combo && DROPPED.with(|v|v.get()==Some(hwnd)) => {
-                if msg==WM_KEYDOWN && wp.0==0x2e && list_scroll::profile_delete_key(hwnd){return LRESULT(0)}
+                if msg==WM_KEYDOWN && wp.0==0x2e && list_scroll::inline_delete_key(hwnd){return LRESULT(0)}
                 let cancel=(msg==WM_KEYDOWN && wp.0==0x1b).then(||OPEN_INDEX.with(|v|v.get()));
                 // Escape cancels the native popup; unlike navigation it
                 // must not force a full reveal just before the list hides.

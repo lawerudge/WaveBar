@@ -20,4 +20,4 @@ Hold Ctrl + Alt and drag the widget. Use borderless fullscreen if possible. Excl
 
 [Translation](translation.md) · [OBS](obs.md)
 
-**Updates.** Opening settings checks [GitHub Releases](https://github.com/lawerudge/WaveBar/releases) in the background. If a newer stable version is available, select **Update available** above Feedback to open its release page. To check manually, go to Application → Check for updates. Download and extract the complete portable ZIP to a new folder.
+**Updates.** WaveBar checks [GitHub Releases](https://github.com/lawerudge/WaveBar/releases) when it starts. To check again, click the version card above Feedback or choose Application → Check for updates. If there is a newer stable version, **View update** opens its release page. No update is downloaded or installed automatically.

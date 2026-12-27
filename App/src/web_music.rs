@@ -510,6 +510,15 @@ fn write_owned(root:&std::path::Path,owned:&mut BrowserOwned)->std::io::Result<(
     ensure_file(root,&root.join(BROWSER_RECEIPT),text.as_bytes(),owned.receipt_bytes.as_deref())?;
     owned.receipt_bytes=Some(text.into_bytes());Ok(())
 }
+// Shipped Firefox manifests from before the public version was corrected.
+// No receipt is needed for exactly these two byte-identical historic files.
+// Do not accept reformatted/adapted manifests or these bytes under other paths.
+fn recognized_legacy_firefox_manifest(rel:&str,old:&[u8])->std::io::Result<bool>{
+    if rel!="Browser-Firefox/manifest.json"{return Ok(false)}
+    Ok(matches!(sha256(old)?.as_str(),
+        "a97a1a807c87bccb04ef3fe4e85e86e11f22c3e2d3d447baffd12da614fefeb6" |
+        "4c613ae45c54d36e9562180246351400a5e0eb6cc1b0dd1c0d7418cf7a54ea39"))
+}
 fn check_owned_destination(root:&std::path::Path,owned:&BrowserOwned,rel:&str,bytes:&[u8],legacy:Option<&[u8]>,restore:bool)->std::io::Result<(bool,Option<Vec<u8>>)> {
     use std::io::ErrorKind;
     if !browser_owned_name(rel) || bytes.len()>2*1024*1024{return Err(ErrorKind::InvalidData.into())}
@@ -520,7 +529,8 @@ fn check_owned_destination(root:&std::path::Path,owned:&BrowserOwned,rel:&str,by
         // replace a damaged previously-owned copy. Never recover a host here.
         let prior_exact=owned.entries.get(rel).is_some_and(|(hash,size)|old.len() as u64==*size && sha256(&old).is_ok_and(|h|h==*hash));
         let recover_static=restore&&owned.entries.contains_key(rel)&&(rel.starts_with("Browser/")||rel.starts_with("Browser-Firefox/"));
-        if old!=bytes && !prior_exact && !recover_static && !legacy.is_some_and(|v|old==v){return Err(ErrorKind::InvalidData.into())}
+        if old!=bytes && !prior_exact && !recover_static && !legacy.is_some_and(|v|old==v)
+            && !recognized_legacy_firefox_manifest(rel,&old)? {return Err(ErrorKind::InvalidData.into())}
         return Ok((true,Some(old)))
     }
     Ok((owned.entries.contains_key(rel),None))
@@ -544,7 +554,7 @@ fn stage_extension_locked(root:&std::path::Path,browser:Browser,owned:&mut Brows
     let rel_dir=if browser==Browser::Firefox{"Browser-Firefox"}else{"Browser"};
     plain_dir(&dir)?;
     let manifest=if browser==Browser::Firefox{include_str!("../res/browser/firefox.json")}else{include_str!("../res/browser/manifest.json")};
-    // Exact 5.5 pre-display manifest can be adopted in a manually copied
+    // The exact Chromium pre-display manifest can be adopted in a manually copied
     // install-local package without clobbering a different extension.
     let old_manifest=manifest.replacen("  \"version_name\": \"1.0\",\n","",1);
     // include_str! preserves the source file's CRLF bytes.
@@ -893,16 +903,17 @@ fn stage_guide(dir:&std::path::Path,browser:Browser,marker:&str,copied:bool)->st
     Ok(file)
 }
 
-// A browser executable chosen in WaveBar receives exactly one explicit target,
-// never an arbitrary URL or a command interpolated into a shell.
-fn browser_window(browser:Browser,exe:&std::path::Path,target:&std::ffi::OsStr)->std::process::Command{
+// A single request for one window with two adjacent setup tabs. Chromium accepts
+// local files, but may filter an internal manager URL on the command line.
+fn browser_setup_tabs(browser:Browser,exe:&std::path::Path,guide:&std::path::Path,second:&std::ffi::OsStr)->std::process::Command{
     let mut command=std::process::Command::new(exe);
-    command.arg(if browser==Browser::Firefox {"-new-window"} else {"--new-window"}).arg(target);
+    // Firefox groups two positional targets in one window on both cold and warm starts.
+    if browser!=Browser::Firefox {command.arg("--new-window");}
+    command.arg(guide).arg(second);
     command
 }
-// Explicit browser choice opens a distinct, freshly tagged marker. The
-// native helper may navigate only that verified address bar; the local guide
-// stays open and both pages retain a copyable manual manager address.
+// The second Chromium tab is a freshly marked, owned local page. Its manual
+// manager address remains usable if the optional native navigation is refused.
 fn stage_extension_marker(root:&std::path::Path,browser:Browser)->std::io::Result<(std::path::PathBuf,String)>{
     let _guard=PACKAGE_LOCK.lock().unwrap_or_else(|e|e.into_inner());plain_dir(root)?;
     let mut owned=read_owned(root,true)?;
@@ -915,7 +926,7 @@ fn stage_extension_marker(root:&std::path::Path,browser:Browser)->std::io::Resul
     ensure_owned(root,&mut owned,&rel,html.as_bytes(),None,false)?;
     Ok((file,marker))
 }
-fn navigation_helper_command(browser:Browser,exe:&std::path::Path,root:&std::path::Path,file:&std::path::Path,marker:&str)->std::io::Result<std::process::Command>{
+fn navigation_helper_command(browser:Browser,exe:&std::path::Path,root:&std::path::Path,file:&std::path::Path,marker:&str,guide:&std::path::Path,guide_title:&str)->std::io::Result<std::process::Command>{
     use std::{os::windows::process::CommandExt,process::Command};
     let windows=std::path::PathBuf::from(std::env::var_os("SystemRoot").ok_or(std::io::ErrorKind::NotFound)?);
     let mut helper=Command::new(windows.join(r"System32\WindowsPowerShell\v1.0\powershell.exe"));
@@ -923,6 +934,7 @@ fn navigation_helper_command(browser:Browser,exe:&std::path::Path,root:&std::pat
         .env("WAVE_NAV_ONLY","1").env("WAVE_AUTO_FOLDER","0")
         .env("WAVE_EXE",exe).env("WAVE_FOLDER",root).env("WAVE_PAGE",browser.page())
         .env("WAVE_MARKER",marker).env("WAVE_MARKER_FILE",file).env("WAVE_ONLY_PID","")
+        .env("WAVE_PAIR_GUIDE",guide).env("WAVE_PAIR_TITLE",guide_title)
         .creation_flags(0x08000000);
     Ok(helper)
 }
@@ -937,23 +949,30 @@ fn run_navigation_helper(mut helper:std::process::Command)->std::io::Result<i32>
         }
     }
 }
-fn open_extensions(root:&std::path::Path,browser:Browser,exe:&std::path::Path)->std::io::Result<i32>{
-    let (file,marker)=stage_extension_marker(root,browser)?;
-    let helper=navigation_helper_command(browser,exe,root,&file,&marker)?;
-    browser_window(browser,exe,file.as_os_str()).spawn()?;
-    // The setup worker already owns SETTING_UP. No secondary popup is shown
-    // on a guarded refusal: the original guide has the exact manual address.
-    run_navigation_helper(helper)
-}
 fn launch_guide(browser:Browser,exe:&std::path::Path,dir:&std::path::Path,copied:bool)->std::io::Result<()>{
-    let marker=format!("WaveBar Music - {}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos());
-    let file=stage_guide(dir,browser,&marker,copied)?;
-    browser_window(browser,exe,file.as_os_str()).spawn()?;
+    let guide_title=format!("WaveBar Music - {}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos());
+    let guide=stage_guide(dir,browser,&guide_title,copied)?;
+    if browser==Browser::Firefox {
+        browser_setup_tabs(browser,exe,&guide,std::ffi::OsStr::new(browser.page())).spawn()?;
+    } else {
+        let root=dir.parent().ok_or(std::io::ErrorKind::InvalidInput)?;
+        match stage_extension_marker(root,browser) {
+            Ok((file,marker))=>{
+                browser_setup_tabs(browser,exe,&guide,file.as_os_str()).spawn()?;
+                if let Ok(helper)=navigation_helper_command(browser,exe,root,&file,&marker,&guide,&guide_title) {
+                    let _=run_navigation_helper(helper);
+                }
+            }
+            // Guide includes the manual address. Never overwrite a foreign
+            // marker, retry the grouped launch or open a second window on error.
+            Err(_)=>{std::process::Command::new(exe).arg(&guide).spawn()?;}
+        }
+    }
     Ok(())
 }
 
 // The old unattended browser helper is retained only for isolated diagnostic
-// fixtures. Production guide launch has no helper; explicit Extensions uses nav-only.
+// fixtures. Production Chromium uses navigation only; Firefox needs no helper.
 #[cfg(test)]
 fn setup_helper(browser:Browser,exe:&std::path::Path,dir:&std::path::Path,start:Instant,only_pid:Option<u32>, marker:&str)->std::io::Result<i32>{
     use std::{os::windows::process::CommandExt, process::Command};
@@ -1016,7 +1035,6 @@ fn open_setup(browser:Browser)->std::io::Result<i32>{
         Err(e)=>return Err(e),
     };
     if launch_guide(browser,&exe,&dir,copied).is_err(){return Ok(6)}
-    if let Some(root)=dir.parent(){let _=open_extensions(root,browser,&exe);}
     Ok(10) // only the guide launch, never a claim that installation completed
 
 }
@@ -1566,20 +1584,21 @@ mod setup_package_tests {
                 assert!(html.contains(&format!("data-manual=\"{}\"></p>",html_text(loc::tr(COPY_MANUAL)))));
                 assert!(copied.contains(&format!("data-manual=\"{}\">{}</p>",html_text(loc::tr(COPY_MANUAL)),html_text(loc::tr(COPIED_NOTICE)))));
                 let exe=Path::new(r"E:\QA folder\browser.exe");
-                let guide_cmd=browser_window(b,exe,file.as_os_str());
                 let (marker_file,marker)=stage_extension_marker(&lang_root,b).unwrap();
                 assert_ne!(marker_file,file);
                 let marker_html=fs::read_to_string(&marker_file).unwrap();
                 assert!(marker_html.contains(&html_text(&marker)) && marker_html.contains(b.page()));
                 assert!(marker_html.contains(&html_text(loc::tr(MANAGER_GUIDE))) && marker_html.contains("data-copy=\"extension-page\"") && !marker_html.contains("href="));
-                let page_cmd=browser_window(b,exe,marker_file.as_os_str());
-                assert_eq!(guide_cmd.get_program(),exe.as_os_str());
-                let flag=if b==Browser::Firefox{"-new-window"}else{"--new-window"};
-                assert_eq!(guide_cmd.get_args().collect::<Vec<_>>(),vec![std::ffi::OsStr::new(flag),file.as_os_str()]);
-                assert_eq!(page_cmd.get_args().collect::<Vec<_>>(),vec![std::ffi::OsStr::new(flag),marker_file.as_os_str()]);
-                let helper=navigation_helper_command(b,exe,&lang_root,&marker_file,&marker).unwrap();
+                let second=if b==Browser::Firefox{std::ffi::OsStr::new(b.page())}else{marker_file.as_os_str()};
+                let grouped=browser_setup_tabs(b,exe,&file,second);
+                let mut expected=Vec::new();
+                if b!=Browser::Firefox{expected.push(std::ffi::OsStr::new("--new-window"));}
+                expected.extend([file.as_os_str(),second]);
+                assert_eq!(grouped.get_program(),exe.as_os_str());
+                assert_eq!(grouped.get_args().collect::<Vec<_>>(),expected);
+                let helper=navigation_helper_command(b,exe,&lang_root,&marker_file,&marker,&file,"WaveBar Guide QA").unwrap();
                 let env:std::collections::BTreeMap<_,_>=helper.get_envs().filter_map(|(k,v)|v.map(|v|(k.to_string_lossy().into_owned(),v.to_string_lossy().into_owned()))).collect();
-                for (key,value) in [("WAVE_NAV_ONLY","1"),("WAVE_AUTO_FOLDER","0"),("WAVE_PAGE",b.page()),("WAVE_MARKER",marker.as_str()),("WAVE_MARKER_FILE",marker_file.to_str().unwrap()),("WAVE_EXE",exe.to_str().unwrap())]{
+                for (key,value) in [("WAVE_NAV_ONLY","1"),("WAVE_AUTO_FOLDER","0"),("WAVE_PAGE",b.page()),("WAVE_MARKER",marker.as_str()),("WAVE_MARKER_FILE",marker_file.to_str().unwrap()),("WAVE_PAIR_GUIDE",file.to_str().unwrap()),("WAVE_PAIR_TITLE","WaveBar Guide QA"),("WAVE_EXE",exe.to_str().unwrap())]{
                     assert_eq!(env.get(key).map(String::as_str),Some(value));
                 }
                 assert!(!env.keys().any(|k|k.starts_with("WAVE_FILE_")));
@@ -1662,14 +1681,46 @@ mod setup_package_tests {
     }
     #[test]
     fn extension_display_version_is_one_and_update_identity_is_unchanged(){
-        for manifest in [include_str!("../res/browser/manifest.json"),include_str!("../res/browser/firefox.json")]{
-            let m=JsonObject::Parse(&HSTRING::from(manifest)).unwrap();
+        let chromium=JsonObject::Parse(&HSTRING::from(include_str!("../res/browser/manifest.json"))).unwrap();
+        let firefox=JsonObject::Parse(&HSTRING::from(include_str!("../res/browser/firefox.json"))).unwrap();
+        for m in [&chromium,&firefox] {
             assert_eq!(m.GetNamedString(&HSTRING::from("name")).unwrap().to_string(),"WaveBar Music");
-            assert_eq!(m.GetNamedString(&HSTRING::from("version")).unwrap().to_string(),"5.5");
-            assert_eq!(m.GetNamedString(&HSTRING::from("version_name")).unwrap().to_string(),"1.0");
         }
+        // Chromium displays version_name and retains its internal update sequence.
+        assert_eq!(chromium.GetNamedString(&HSTRING::from("version")).unwrap().to_string(),"5.5");
+        assert_eq!(chromium.GetNamedString(&HSTRING::from("version_name")).unwrap().to_string(),"1.0");
+        // Firefox has no version_name support; its real manifest version is displayed.
+        assert_eq!(firefox.GetNamedString(&HSTRING::from("version")).unwrap().to_string(),"1.0");
+        assert!(firefox.GetNamedString(&HSTRING::from("version_name")).is_err());
         assert!(include_str!("../res/browser/firefox.json").contains("music@wavebar.local"));
         assert_eq!(ORIGIN,"chrome-extension://fjcnlgjiijcbmlcfpddbdiloihcmedjd/");
+    }
+    #[test]
+    fn firefox_version_migrates_exact_shipped_manifests_and_keeps_foreign_files(){
+        let current=include_str!("../res/browser/firefox.json");
+        // Test the actual CRLF release bytes independently of checkout line endings.
+        let crlf=current.replace("\r\n","\n").replace('\n',"\r\n");
+        let historic=crlf.replacen("  \"version\": \"1.0\",","  \"version\": \"5.5\",",1);
+        let display=historic.replacen("  \"version\": \"5.5\",",
+            "  \"version\": \"5.5\",\r\n  \"version_name\": \"1.0\",",1);
+        let foreign=format!("{display} ");
+        assert!(!recognized_legacy_firefox_manifest("Browser/manifest.json",display.as_bytes()).unwrap());
+        for (label,before,ok) in [("old",historic.as_str(),true),("display",display.as_str(),true),
+                                  ("current",current,true),("changed",foreign.as_str(),false)] {
+            let root=test_dir(&format!("firefox-version-{label}"));let dir=root.join("Browser-Firefox");
+            fs::create_dir_all(&dir).unwrap();
+            let manifest=dir.join("manifest.json");fs::write(&manifest,before).unwrap();
+            let personal=dir.join("unrelated.txt");fs::write(&personal,b"keep").unwrap();
+            let result=prepare(&root,Browser::Firefox);
+            assert_eq!(result.is_ok(),ok,"{label}: {result:?}");
+            assert_eq!(fs::read(&manifest).unwrap(),if ok{current.as_bytes()}else{before.as_bytes()});
+            assert_eq!(fs::read(&personal).unwrap(),b"keep");
+            assert_eq!(root.join(BROWSER_RECEIPT).is_file(),ok);
+            assert_eq!(root.join(Browser::Firefox.host_name()).is_file(),ok);
+            assert_eq!(dir.join("worker.js").is_file(),ok);
+            if ok {assert_eq!(prepare(&root,Browser::Firefox).unwrap(),dir);}
+            fs::remove_dir_all(&root).unwrap();
+        }
     }
     #[test]
     fn recognized_browser_host_bindings_only_current_legacy_and_other_exact_wavebar(){

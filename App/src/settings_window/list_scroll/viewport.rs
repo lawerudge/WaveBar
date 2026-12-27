@@ -1,13 +1,16 @@
 //! All positions are physical pixels. No Win32 messages, timers, style or page dependencies.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Metrics {
-    pub w:i32, pub h:i32, pub pad:i32, pub row:i32, pub count:i32, pub gutter:i32,
+    pub w:i32, pub h:i32, pub pad:i32, pub row:i32, pub count:i32,
+    // Preserve the original pointer lane and thumb thickness; compact lists
+    // use a smaller visual gutter and move only the rail's track endpoints.
+    pub gutter:i32, pub rail_gutter:i32, pub rail_pad:i32,
 }
 impl Metrics {
     pub fn content_h(self)->i32 {(self.h-2*self.pad).max(1)}
     pub fn max(self)->f64 {(self.count.saturating_mul(self.row)-self.content_h()).max(0) as f64}
     pub fn scrolling(self)->bool {self.max()>0.}
-    pub fn right(self)->i32 {self.w-self.pad-if self.scrolling(){self.gutter}else{0}}
+    pub fn right(self)->i32 {self.w-self.pad-if self.scrolling(){self.rail_gutter}else{0}}
     pub fn first(self,offset:f64)->i32 {(offset.round() as i32/self.row).clamp(0,self.count.saturating_sub(1).max(0))}
     pub fn y(self,i:i32,offset:f64)->i32 {self.pad+i*self.row-offset.round() as i32}
     pub fn hit(self,x:i32,y:i32,offset:f64)->Option<i32> {
@@ -19,12 +22,16 @@ impl Metrics {
         let v=self.content_h();let total=(self.row as f64*self.count as f64).max(1.);
         ((v as f64*v as f64/total).round() as i32).max(self.row.min(v/2)).clamp(1,v)
     }
-    pub fn travel(self)->i32 {(self.content_h()-self.thumb_len()).max(0)}
+    pub fn travel(self)->i32 {(self.h-2*self.rail_pad-self.thumb_len()).max(0)}
     pub fn thumb(self,offset:f64)->f64 {
-        self.pad as f64 + if self.max()>0. {self.travel() as f64*offset/self.max()} else {0.}
+        self.rail_pad as f64 + if self.max()>0. {self.travel() as f64*offset/self.max()} else {0.}
+    }
+    pub fn thumb_horizontal(self,pressure:f64)->(i32,i32){
+        let w=((0.40+0.12*pressure)*self.gutter as f64).round().max(3.) as i32;
+        (self.right()+(self.rail_gutter-w)/2,w)
     }
     pub fn thumb_box(self,x:i32,y:i32)->bool {
-        self.scrolling()&&x>=self.right()&&x<self.w-self.pad&&y>=0&&y<self.h
+        self.scrolling()&&x>=self.right()&&x<(self.right()+self.gutter).min(self.w)&&y>=0&&y<self.h
     }
 }
 #[derive(Clone,Copy,Debug)]
@@ -63,13 +70,13 @@ impl View {
         let current=m.thumb(self.offset);
         let d=y as f64-current;
         let wanted=if d>=0.&&d<m.thumb_len() as f64 {d}else{m.thumb_len() as f64/2.};
-        let top=(y as f64-wanted).clamp(m.pad as f64,(m.pad+m.travel()) as f64);
+        let top=(y as f64-wanted).clamp(m.rail_pad as f64,(m.rail_pad+m.travel()) as f64);
         self.grab=Some(y as f64-top);
         self.drag(m,y);
     }
     pub fn drag(&mut self,m:Metrics,y:i32) {
         if let Some(g)=self.grab {
-            let frac=(y as f64-g-m.pad as f64)/(m.travel().max(1) as f64);
+            let frac=(y as f64-g-m.rail_pad as f64)/(m.travel().max(1) as f64);
             self.set(m,m.max()*frac.clamp(0.,1.));
         }
     }

@@ -71,7 +71,7 @@ Open this repository’s [**Releases**](https://github.com/lawerudge/WaveBar/rel
 3. Wait for any language downloads to finish, then close any running copy of WaveBar. Extract the **whole ZIP** to a new folder you can write to.
 4. Run `WaveBar-1.0.exe`, play a song in a compatible player and open settings from the system tray icon. Keep the extracted files together.
 
-**Updates.** Opening settings checks [GitHub Releases](https://github.com/lawerudge/WaveBar/releases) in the background. If a newer stable version is available, select **Update available** above Feedback to open its release page. To check manually, go to Application → Check for updates. Download and extract the complete portable ZIP to a new folder.
+**Updates.** WaveBar checks [GitHub Releases](https://github.com/lawerudge/WaveBar/releases) in the background when it starts. To check now, click the version card above Feedback. If a newer stable release is available, the card shows both versions; **View update** opens the official release page. Nothing is downloaded or installed automatically. Download the complete portable ZIP and extract it to a new folder.
 
 ## Common questions
 

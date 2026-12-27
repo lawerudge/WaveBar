@@ -25,6 +25,7 @@ mod placement;
 mod frame_clock;
 mod motion;
 mod behavior;
+mod startup;
 mod settings_window;
 mod lyric_languages;
 mod appearance;
@@ -45,8 +46,8 @@ use std::time::{Duration, Instant};
 use windows::core::{w, HSTRING, PCSTR, PCWSTR};
 use windows::Win32::Foundation::{COLORREF, ERROR_ALREADY_EXISTS, GetLastError, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
 use windows::Win32::Graphics::Gdi::*;
-use windows::Win32::System::LibraryLoader::{GetModuleFileNameW, GetModuleHandleW, GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32};
-use windows::Win32::System::Registry::{REG_DWORD, RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_DWORD, RRF_RT_REG_SZ};
+use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32};
+use windows::Win32::System::Registry::{REG_DWORD, RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RRF_RT_REG_SZ};
 use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, SetCapture, ReleaseCapture};
 use windows::Win32::UI::HiDpi::{SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
@@ -68,9 +69,6 @@ const WM_SETTINGS: u32 = WM_APP + 4;
 const RELEASE_NAME: &str = concat!("WaveBar ", env!("CARGO_PKG_VERSION_MAJOR"), ".", env!("CARGO_PKG_VERSION_MINOR"));
 const DISPLAY_RELEASE_NAME: &str = RELEASE_NAME;
 static TASKBAR_CREATED: AtomicU32 = AtomicU32::new(0);
-
-const RUN_KEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
-const RUN_NAME: &str = "NowPlayingTaskbar";
 
 // ---- tiny i18n ------------------------------------------------------------------------------------
 
@@ -469,30 +467,6 @@ fn windows_anchor()->u32 {
 }
 fn taskbar_is_light() -> bool {
     reg_dword("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "SystemUsesLightTheme").is_some_and(|v| v != 0)
-}
-
-fn exe_path() -> String {
-    let mut buf = [0u16; 1024];
-    let n = unsafe { GetModuleFileNameW(None, &mut buf) } as usize;
-    String::from_utf16_lossy(&buf[..n])
-}
-
-fn autostart_enabled() -> bool {
-    let mut buf = vec![0u16; 1024];
-    let mut size = (buf.len() * 2) as u32;
-    let r = unsafe { RegGetValueW(HKEY_CURRENT_USER, &HSTRING::from(RUN_KEY), &HSTRING::from(RUN_NAME), RRF_RT_REG_SZ, None, Some(buf.as_mut_ptr().cast()), Some(&mut size)) };
-    r.is_ok() && String::from_utf16_lossy(&buf).to_lowercase().contains(&exe_path().to_lowercase())
-}
-
-fn set_autostart(on: bool) {
-    unsafe {
-        if on {
-            let v: Vec<u16> = format!("\"{}\"", exe_path()).encode_utf16().chain(Some(0)).collect();
-            let _ = RegSetKeyValueW(HKEY_CURRENT_USER, &HSTRING::from(RUN_KEY), &HSTRING::from(RUN_NAME), REG_SZ.0, Some(v.as_ptr().cast()), (v.len() * 2) as u32);
-        } else {
-            let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, &HSTRING::from(RUN_KEY), &HSTRING::from(RUN_NAME));
-        }
-    }
 }
 
 /// uxtheme's unnamed exports 135 / 136 (what Explorer uses for dark context menus).
@@ -3969,6 +3943,7 @@ fn main() {
         tray_icon(main, true);
         refresh_displays(main);
         if with_app(|a| a.set.obs)==Some(true) {obs::configure(main,true);}
+        settings_window::check_updates_on_launch();
         if std::env::args().any(|a| a == "--settings") { settings_window::show(main); }
 
         let hwnd_raw = main.0 as isize;

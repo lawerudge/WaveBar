@@ -61,12 +61,12 @@ fn main() {
     }
     assert!(std::fs::read_to_string("res/app.manifest").unwrap()
         .contains(&format!(r#"name="WaveBar" version="{version}.0.0""#)), "Update the executable manifest");
-    // The browser extension has an independent monotonic version. Retain
-    // 5.5 so changing the desktop release to 1.0 cannot downgrade it.
-    const EXTENSION_VERSION: &str = "5.5";
-    for path in ["res/browser/manifest.json", "res/browser/firefox.json"] {
+    // Chromium displays version_name while retaining its monotonic internal
+    // version. Firefox ignores version_name, so its temporary add-on uses the
+    // actual displayed version, independent of the desktop release number.
+    for (path, extension_version) in [("res/browser/manifest.json","5.5"),("res/browser/firefox.json","1.0")] {
         println!("cargo:rerun-if-changed={path}");
-        assert!(std::fs::read_to_string(path).unwrap().contains(&format!(r#""version": "{EXTENSION_VERSION}""#)),
+        assert!(std::fs::read_to_string(path).unwrap().contains(&format!(r#""version": "{extension_version}""#)),
             "Update extension version in {path}");
     }
     assert!(std::fs::read_to_string("src/lyrics/translate/provision/prepare.cs").unwrap()

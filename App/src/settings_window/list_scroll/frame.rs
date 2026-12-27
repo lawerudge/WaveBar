@@ -2,6 +2,7 @@
 //! row damage. A bounded cache holds immutable row images, never viewport pixels.
 use super::*;
 use std::collections::VecDeque;
+const HIDE_PROFILE_RULE:u8=16;
 struct Tile { index:i32, state:u8, surface:Surface }
 pub(super) struct Frames {target:Surface, tiles:VecDeque<Tile>,key:Option<(i32,i32,i32,PaletteKey)>}
 pub(super) fn edge_alpha(x:i32,y:i32,l:i32,t:i32,r:i32,b:i32,radius:f32)->u32 {
@@ -59,24 +60,14 @@ impl Frames {
         let selected=state&3==2;
         let active=state&3!=0;
         let tint=if selected{mix(bg,p.accent,0.115)}else if active{mix(bg,p.text,0.055)}else{bg};
-        let pill=if s.profile{design::profile_pill(rc)}else{RECT{top:1,bottom:m.row-1,..rc}};
-        if s.profile{design::profile_separator(s.combo,row.dc,index as usize,rc,p);}
+        let pill=if s.profile||s.font{design::profile_pill(rc)}else{RECT{top:1,bottom:m.row-1,..rc}};
+        if s.profile && state&HIDE_PROFILE_RULE==0{design::profile_separator(s.combo,row.dc,index as usize,rc,p);}
         if active{design::box_bg(row.dc,pill,tint,tint,px(8.));}
         let mut label=RECT{left:px(9.),right:w-px(9.),..rc};
         if inline_slot(s,index).is_some(){
-            let l=x_left(w);let r=w-px(3.);let n=px(15.);
-            if state&4!=0{
-                // X uses an eroded copy of the same pill. It has no separate
-                // silhouette outside selection, even at fractional DPI.
-                let inset=px(3.);
-                let hot_rect=RECT{left:l.max(pill.left+inset),right:r.min(pill.right-inset),
-                    top:pill.top+inset,bottom:pill.bottom-inset};
-                let hot=mix(tint,p.text,if state&8!=0{0.14}else{0.07});
-                design::box_bg(row.dc,hot_rect,hot,hot,(px(8.)-inset).max(1));
-            }
-            design::icon(row.dc,Icon::Close,l+(r-l-n)/2,(m.row-n)/2,n,
-                if state&4!=0{p.text}else{p.muted});
-            label.right=l-px(4.);
+            let action=inline_action::geometry(rc);
+            action.paint(row.dc,tint,p,state);
+            label.right=action.bounds.left-px(4.);
         }
         if selected {
             let n=px(15.);design::icon(row.dc,Icon::Check,label.right-n,(m.row-n)/2,n,p.accent);label.right-=n+px(5.);
@@ -103,16 +94,18 @@ impl Frames {
             let start=y.max(m.pad);let end=(y+m.row).min(m.h-m.pad);
             if end<=start{continue}
             let mut state=if i==s.selected {2}else if Some(i)==s.hot{1}else{0};
+            // Cache the shared edge by both rows, including hover leaving the previous row.
+            if s.profile && profile_boundary_touches(i,s.selected,s.hot){state|=HIDE_PROFILE_RULE;}
             if let Some(slot)=inline_slot(s,i){
                 if Some(slot)==inline_hot{state|=4;if Some(slot)==s.inline_down{state|=8;}}
+                if s.cursor.is_none() && s.hot==Some(i){state|=inline_action::FOCUS;}
             }
             if let Some(tile)=self.tile(s,i,state,p) {
                 let _=BitBlt(dst,m.pad,start,tile.w,end-start,Some(tile.dc),0,start-y,SRCCOPY);
             }
         }
         if m.scrolling() {
-            let w=((0.40+0.12*s.view.pressure)*m.gutter as f64).round().max(3.) as i32;
-            let x=m.right()+(m.gutter-w)/2;
+            let (x,w)=m.thumb_horizontal(s.view.pressure);
             let y=m.thumb(s.view.offset).round() as i32;
             let ink=mix(bg,p.accent,(0.6+0.4*s.view.pressure) as f32);
             design::box_bg(dst,RECT{left:x,top:y,right:x+w,bottom:y+m.thumb_len()},ink,ink,w/2);

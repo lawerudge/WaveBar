@@ -8,6 +8,7 @@ use windows::Win32::UI::Shell::{DefSubclassProc,RemoveWindowSubclass,SetWindowSu
 mod viewport;
 use viewport::{Metrics, View};
 mod frame;
+mod inline_action;
 #[cfg(test)] #[path="list_scroll/tests.rs"] mod flyout_tests;
 #[cfg(test)] pub(super) use flyout_tests::{check_drag,check_wheel_settle,settle_native_popup_opening};
 unsafe fn system_wheel_lines()->u32 {
@@ -74,7 +75,7 @@ const KEY_AFTER:u32=WM_APP+182;
 #[derive(Clone,Copy)]
 struct Session {
     list:HWND, combo:HWND,m:Metrics,view:View,selected:i32,hot:Option<i32>,cursor:Option<(i32,i32)>,
-    captured:bool,profile:bool,inline_down:Option<usize>,blocked_press:bool,up:bool,start:Instant,last:Instant,reveal:f64,opening:OpeningClock,reduced:bool,revision:u64,
+    captured:bool,profile:bool,font:bool,inline_down:Option<usize>,blocked_press:bool,up:bool,start:Instant,last:Instant,reveal:f64,opening:OpeningClock,reduced:bool,revision:u64,
 }
 // Full resolved palette, not the theme ID (Windows and an explicit
 // theme can legitimately resolve to identical colours).
@@ -99,6 +100,9 @@ fn px(n:f32)->i32 {UI_SCALE.with(|v|(n*v.get()).round() as i32).max(1)}
 pub(super) fn surface_color(p:appearance::Palette)->Rgb {mix(p.surface,p.text,0.045)}
 pub(super) fn gutter_width()->i32 {px(18.)}
 pub(super) fn content_pad()->i32 {px(5.)}
+fn rail_spacing(compact:bool)->(i32,i32){
+    if compact{(px(14.),px(3.))}else{(gutter_width(),content_pad())}
+}
 pub(super) fn field_motion()->bool{ALLOW.with(|v|v.get())}
 unsafe fn read_motion()->bool{
     #[cfg(test)] if flyout_tests::force_shadow_probe_reduced(){ALLOW.with(|v|v.set(false));return false}
@@ -145,7 +149,7 @@ unsafe fn close(list:HWND){
 }
 // The profile row inset, hit rect and painted X use the same physical lane.
 // Its last pixels never touch the rail or native popup border.
-fn row_end(s:Session)->i32 {s.m.right()-if s.profile{px(2.)}else{0}}
+fn row_end(s:Session)->i32 {s.m.right()-if s.profile||s.font{px(2.)}else{0}}
 fn x_left(right:i32)->i32{right-px(32.)}
 fn presented_hit(mut s:Session,x:i32,y:i32)->bool{
     // A desired phase is not yet a hit surface if ULW rejected that frame.
@@ -159,22 +163,37 @@ fn row_hit(s:Session,x:i32,y:i32)->Option<i32>{
     frame::interactive(s,x,y).then(||s.m.hit(x,y,s.view.offset)).flatten()
 }
 unsafe fn inline_slot(s:Session,row:i32)->Option<usize>{
-    if !s.profile || row<0{return None}
-    let id=send(s.combo,CB_GETITEMDATA,WPARAM(row as usize),LPARAM(0)).0;
-    (id>=0&&profiles::removable(id as usize)).then_some(id as usize)
+    if row<0 || (!s.profile && !s.font){return None}
+    let item=send(s.combo,CB_GETITEMDATA,WPARAM(row as usize),LPARAM(0)).0;
+    if s.font {font_removal::from_item(item).map(|id|id as usize)}
+    else {(item>=0 && profiles::removable(item as usize)).then_some(item as usize)}
+}
+unsafe fn request_action(combo:HWND,target:usize){
+    if GetDlgCtrlID(combo)==profiles::SELECT {profiles::request_inline(combo,target)}
+    else if let Ok(id)=u32::try_from(target){font_removal::request(combo,id)}
 }
 unsafe fn inline_hit(s:Session,x:i32,y:i32)->Option<usize>{
-    let right=row_end(s);
-    if x<x_left(right)||x>=right-px(3.){return None}
-    inline_slot(s,row_hit(s,x,y)?)
+    if !s.profile && !s.font{return None}
+    let row=row_hit(s,x,y)?;
+    let top=s.m.y(row,s.view.offset);
+    let bounds=RECT{left:s.m.pad,top,right:row_end(s),bottom:top+s.m.row};
+    if !inline_action::geometry(bounds).contains(x,y){return None}
+    inline_slot(s,row)
 }
-pub(super) unsafe fn profile_delete_key(combo:HWND)->bool{
-    if GetDlgCtrlID(combo)!=profiles::SELECT || send(combo,CB_GETDROPPEDSTATE,WPARAM(0),LPARAM(0)).0==0{return false}
+pub(super) unsafe fn over_action(combo:HWND,x:i32,y:i32)->bool{
+    SESSION.with(|v|v.get()).filter(|s|s.combo==combo)
+        .is_some_and(|s|presented_hit(s,x,y) && inline_hit(s,x,y).is_some())
+}
+pub(super) unsafe fn inline_delete_key(combo:HWND)->bool{
+    let profile=GetDlgCtrlID(combo)==profiles::SELECT;
+    if (!profile && font_removal::selector()!=Some(combo)) || send(combo,CB_GETDROPPEDSTATE,WPARAM(0),LPARAM(0)).0==0{return false}
     let at=SESSION.with(|v|v.get()).filter(|s|s.combo==combo)
         .and_then(|s|s.cursor.is_none().then_some(s.hot).flatten()).map(|i|i as isize).unwrap_or_else(||send(combo,CB_GETCURSEL,WPARAM(0),LPARAM(0)).0);
-    if at>=0 {
-        let slot=send(combo,CB_GETITEMDATA,WPARAM(at as usize),LPARAM(0)).0;
-        if slot>=0&&profiles::removable(slot as usize){profiles::request_inline(combo,slot as usize);}
+    if at>=0{
+        let item=send(combo,CB_GETITEMDATA,WPARAM(at as usize),LPARAM(0)).0;
+        let target=if profile{(item>=0 && profiles::removable(item as usize)).then_some(item as usize)}
+            else{font_removal::from_item(item).map(|id|id as usize)};
+        if let Some(target)=target{request_action(combo,target);}
     }
     true
 }
@@ -182,7 +201,8 @@ fn hover(s:&mut Session){if let Some((x,y))=s.cursor {s.hot=row_hit(*s,x,y);}}
 fn pointer(list:HWND,at:Option<(i32,i32)>,hot:Option<i32>){
     if let Some(mut s)=session(list){
         let hit=|pos:Option<(i32,i32)>|pos.and_then(|(x,y)|unsafe{inline_hit(s,x,y)});
-        if s.hot!=hot || hit(s.cursor)!=hit(at){s.hot=hot;s.revision=s.revision.wrapping_add(1);}
+        // Inline keyboard focus depends on the input mode as well as row and X hover.
+        if s.hot!=hot || hit(s.cursor)!=hit(at) || ((s.profile || s.font) && s.cursor.is_none()!=at.is_none()){s.hot=hot;s.revision=s.revision.wrapping_add(1);}
         s.cursor=at;SESSION.with(|v|v.set(Some(s)));
     }
 }
@@ -290,8 +310,30 @@ unsafe fn style_bits(combo:HWND)->u32{
 unsafe fn edge_bits(combo:HWND)->u32{
     EDGE_BITS|if GetDlgCtrlID(combo)==profiles::SELECT{WS_EX_DLGMODALFRAME.0}else{0}
 }
-pub(super) unsafe fn has_rail(combo:HWND)->bool {
-    SESSION.with(|v|v.get()).is_some_and(|s|s.combo==combo&&s.m.scrolling())
+// The rule belongs to the top of row, so either neighbouring pill can mask it.
+fn profile_boundary_touches(row:i32,selected:i32,hot:Option<i32>)->bool {
+    row>0 && [row-1,row].into_iter().any(|i|i==selected||Some(i)==hot)
+}
+#[test]
+fn profile_rule_hides_only_its_two_neighbours(){
+    let hidden=|selected,hot|(0..8).filter(|&i|profile_boundary_touches(i,selected,hot)).collect::<Vec<_>>();
+    assert!(hidden(-1,None).is_empty());
+    assert_eq!(hidden(0,None),[1]);
+    assert_eq!(hidden(2,None),[2,3]);
+    assert_eq!(hidden(-1,Some(4)),[4,5]);
+    assert_eq!(hidden(2,Some(5)),[2,3,5,6]);
+    assert_eq!(hidden(7,Some(7)),[7]);
+}
+pub(super) unsafe fn native_profile_boundary_touches(combo:HWND,row:i32,row_hot:bool)->bool {
+    if let Some(s)=SESSION.with(|v|v.get()).filter(|s|s.combo==combo) {
+        return profile_boundary_touches(row,s.selected,if row_hot{Some(row)}else{s.hot})
+    }
+    let selected=if DROPPED.with(|v|v.get()==Some(combo)){OPEN_INDEX.with(|v|v.get() as i32)}else{-1};
+    let hot=if row_hot{row}else{send(combo,CB_GETCURSEL,WPARAM(0),LPARAM(0)).0 as i32};
+    profile_boundary_touches(row,selected,Some(hot))
+}
+pub(super) fn visible_gutter(combo:HWND)->i32 {
+    SESSION.with(|v|v.get()).filter(|s|s.combo==combo&&s.m.scrolling()).map_or(0,|s|s.m.rail_gutter)
 }
 pub(super) unsafe fn defer_row(item:&DrawItem)->bool{
     SESSION.with(|v|v.get()).is_some_and(|s|s.combo==item.hwnd&&WindowFromDC(item.dc)==s.list)
@@ -324,12 +366,15 @@ unsafe fn begin(list:HWND,combo:HWND,pos:&mut WINDOWPOS) {
         else{let _=PostMessageW(Some(combo),CB_SHOWDROPDOWN,WPARAM(0),LPARAM(0));pos.flags &= !SWP_SHOWWINDOW;return};
     let (w,h)=(r.right-r.left,r.bottom-r.top);(pos.x,pos.y,pos.cx,pos.cy)=(r.left,r.top,w,h);pos.flags &= !(SWP_NOMOVE|SWP_NOSIZE);
     if let Some(old)=SESSION.with(|v|v.get()) {close(old.list);}
-    let m=Metrics{w,h,pad,row,count,gutter:gutter_width()};
+    let profile=GetDlgCtrlID(combo)==profiles::SELECT;
+    let font=font_removal::selector()==Some(combo);
+    let (rail_gutter,rail_pad)=rail_spacing(profile||font);
+    let m=Metrics{w,h,pad,row,count,gutter:gutter_width(),rail_gutter,rail_pad};
     let selected=send(combo,CB_GETCURSEL,WPARAM(0),LPARAM(0)).0 as i32;
     let raw_top=DefSubclassProc(list,LB_GETTOPINDEX,WPARAM(0),LPARAM(0)).0.max(0) as i32;
     let mut view=View::new(m,raw_top);view.ensure(m,selected);
     let reduced=!read_motion();let now=Instant::now();
-    SESSION.with(|v|v.set(Some(Session{list,combo,m,view,selected,hot:None,cursor:None,captured:false,profile:GetDlgCtrlID(combo)==profiles::SELECT,inline_down:None,blocked_press:false,up,start:now,last:now,reveal:if reduced{1.}else{0.},opening:OpeningClock::default(),reduced,revision:1})));
+    SESSION.with(|v|v.set(Some(Session{list,combo,m,view,selected,hot:None,cursor:None,captured:false,profile,font,inline_down:None,blocked_press:false,up,start:now,last:now,reveal:if reduced{1.}else{0.},opening:OpeningClock::default(),reduced,revision:1})));
     let ex=GetWindowLongW(list,GWL_EXSTYLE) as u32;
     if ex&WS_EX_TRANSPARENT.0==0 {
         // Suppress the native rectangular shadow *before* show. Only the
@@ -450,6 +495,7 @@ unsafe extern "system" fn proc(list:HWND,msg:u32,wp:WPARAM,lp:LPARAM,id:usize,ow
                     BACK.with(|v|v.borrow_mut().take());
                     update(list,|s|{let line=s.view.offset/s.m.row as f64;
                         s.m.pad=content_pad();s.m.gutter=gutter_width();s.m.row=row;s.m.count=count;
+                        (s.m.rail_gutter,s.m.rail_pad)=rail_spacing(s.profile||s.font);
                         s.view.set(s.m,line*row as f64);s.reduced=reduced;if reduced{s.reveal=1.}hover(s);
                     });redraw(list);
                 }return ret
@@ -458,7 +504,7 @@ unsafe extern "system" fn proc(list:HWND,msg:u32,wp:WPARAM,lp:LPARAM,id:usize,ow
             KEY_BEFORE=>{update(list,|s|{s.view.set(s.m,s.view.offset);s.reveal=1.;});sync_top(s);redraw(list);return LRESULT(0)}
             KEY_AFTER=>{finish_key(list);return LRESULT(0)}
             WM_KEYDOWN|WM_CHAR=>{
-                if msg==WM_KEYDOWN && wp.0==0x2e && profile_delete_key(combo){return LRESULT(0)}
+                if msg==WM_KEYDOWN && wp.0==0x2e && inline_delete_key(combo){return LRESULT(0)}
                 // Direct list Escape must also leave the accepted reveal
                 // intact while native cancellation/selection handling runs.
                 if wp.0!=0x1b{update(list,|s|{s.view.set(s.m,s.view.offset);s.reveal=1.;});sync_top(s);redraw(list);}
@@ -506,7 +552,7 @@ unsafe extern "system" fn proc(list:HWND,msg:u32,wp:WPARAM,lp:LPARAM,id:usize,ow
                     if up{
                         let activate=s.inline_down.filter(|slot|Some(*slot)==target);
                         update(list,|s|s.inline_down=None);redraw(list);
-                        if let Some(slot)=activate{profiles::request_inline(combo,slot);}
+                        if let Some(slot)=activate{request_action(combo,slot);}
                     }
                     // Neither hover nor a click on X is forwarded to the native
                     // listbox. That would browse/apply the neighbouring style.
@@ -545,11 +591,44 @@ unsafe extern "system" fn proc(list:HWND,msg:u32,wp:WPARAM,lp:LPARAM,id:usize,ow
 }
 
     #[test]
+    fn same_row_pointer_mode_invalidates_inline_keyboard_outline_only_when_changed(){
+        struct Reset(Option<Session>,f32);
+        impl Drop for Reset {fn drop(&mut self){
+            SESSION.with(|v|v.set(self.0));
+            UI_SCALE.with(|v|v.set(self.1));
+        }}
+        let _reset=Reset(SESSION.with(|v|v.get()),UI_SCALE.with(|v|v.replace(1.)));
+        for (profile,font) in [(true,false),(false,true),(false,false)]{
+            let (rail_gutter,rail_pad)=rail_spacing(profile||font);
+            let m=Metrics{w:320,h:274,pad:5,row:if font{33}else{32},count:12,gutter:18,rail_gutter,rail_pad};
+            let list=HWND::default();let now=Instant::now();
+            let state=Session{list,combo:HWND::default(),m,view:View::new(m,0),selected:1,
+                hot:Some(1),cursor:None,captured:false,profile,font,inline_down:None,
+                blocked_press:false,up:false,start:now,last:now,reveal:1.,opening:OpeningClock::default(),
+                reduced:true,revision:7};
+            SESSION.with(|v|v.set(Some(state)));
+            let y=m.y(1,0.)+m.row/2;let first=(m.pad+10,y);let second=(m.pad+18,y);
+            assert!(!inline_action::geometry(RECT{left:m.pad,top:m.y(1,0.),right:row_end(state),bottom:m.y(2,0.)}).contains(first.0,first.1));
+            // No HWND calls: both points are in the label lane, not the X.
+            let delta=u64::from(profile||font);
+            pointer(list,Some(first),Some(1));
+            assert_eq!(session(list).unwrap().revision,7+delta);
+            assert_eq!(session(list).unwrap().cursor,Some(first));
+            pointer(list,Some(second),Some(1));
+            assert_eq!(session(list).unwrap().revision,7+delta);
+            pointer(list,None,Some(1));
+            assert_eq!(session(list).unwrap().revision,7+2*delta);
+            assert!(session(list).unwrap().cursor.is_none());
+        }
+    }
+
+    #[test]
     fn profile_inline_lane_is_inside_row_and_outside_scrollbar_at_four_dpis(){
         let old=UI_SCALE.with(|v|v.get());
         for scale in [1.0,1.25,1.5,2.0]{
             UI_SCALE.with(|v|v.set(scale));
-            let m=Metrics{w:px(300.),h:px(260.),pad:content_pad(),row:px(32.),count:12,gutter:gutter_width()};
+            let (rail_gutter,rail_pad)=rail_spacing(true);
+            let m=Metrics{w:px(300.),h:px(260.),pad:content_pad(),row:px(32.),count:12,gutter:gutter_width(),rail_gutter,rail_pad};
             let right=m.right()-px(2.);
             let left=x_left(right);
             assert!(left>=m.pad+px(110.));

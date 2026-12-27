@@ -463,13 +463,13 @@ mod tests{
      let hwnd=create_panel(HWND::default()).unwrap();
      struct Close(HWND);impl Drop for Close{fn drop(&mut self){unsafe{let _=DestroyWindow(self.0);}}}let _close=Close(hwnd);
      let dir=PathBuf::from(std::env::var_os("WAVEBAR_QA_PROFILE_HOVER_DIR").unwrap());assert!(dir.is_dir());
-     let full=std::env::var_os("WAVEBAR_QA_PROFILE_HOVER_FULL").is_some();let mut bad=0;
+     let full=std::env::var_os("WAVEBAR_QA_PROFILE_HOVER_FULL").is_some();
      unsafe{
       let combo=GetDlgItem(Some(hwnd),SELECT).unwrap();let _=ShowWindow(hwnd,SW_SHOWNOACTIVATE);
       let mut info=COMBOBOXINFO{cbSize:size_of::<COMBOBOXINFO>() as u32,..Default::default()};GetComboBoxInfo(combo,&mut info).unwrap();let list=info.hwndList;
       let at=|id|(0..send(combo,CB_GETCOUNT,WPARAM(0),LPARAM(0)).0 as usize).find(|i|send(combo,CB_GETITEMDATA,WPARAM(*i),LPARAM(0)).0 as usize==id).unwrap();
       let original_font=send(combo,WM_GETFONT,WPARAM(0),LPARAM(0));let old_scale=UI_SCALE.with(|v|v.get());
-      for theme in if full{vec![1,4]}else{vec![1]}{
+      for theme in if full{appearance::UI_THEMES.iter().map(|&(id,_)|id).chain(std::iter::once(4)).collect()}else{vec![1]}{
        APPS.with(|a|a.borrow_mut().last_mut().unwrap().set.ui_theme=theme);display_theme(theme);
        for scale in if full{vec![1.0f32,1.25,1.5,2.0]}else{vec![1.0f32]}{
         UI_SCALE.with(|v|v.set(scale));let px=|n:f32|(n*scale).round() as i32;
@@ -478,20 +478,47 @@ mod tests{
           let capture=|sel:usize,pointer:i32,tag:&str|{
            send(combo,CB_SETCURSEL,WPARAM(at(sel)),LPARAM(0));send(combo,CB_SHOWDROPDOWN,WPARAM(1),LPARAM(0));assert!(IsWindowVisible(list).as_bool());send(list,LB_SETTOPINDEX,WPARAM(row.saturating_sub(1)),LPARAM(0));crate::settings_window::list_scroll::settle_native_popup_opening(list);
            let mut rr=RECT::default();assert_ne!(send(list,LB_GETITEMRECT,WPARAM(row),LPARAM(&mut rr as *mut _ as isize)).0,-1);let mut r=RECT::default();GetWindowRect(list,&mut r).unwrap();let(w,h)=(r.right-r.left,r.bottom-r.top);assert!(rr.top>=0&&rr.bottom<=h&&rr.right<=w);
-           if pointer!=0{let x=if pointer==1{rr.left+px(65.)}else{rr.right-px(19.)};let y=(rr.top+rr.bottom)/2;send(list,WM_MOUSEMOVE,WPARAM(0),LPARAM((x as u16 as u32|(y as u16 as u32)<<16) as isize));}
+           if pointer!=0{
+            let x=if pointer==2{rr.right-px(19.)}else{rr.left+px(65.)};let y=(rr.top+rr.bottom)/2;
+            let move_to=|y:i32|{send(list,WM_MOUSEMOVE,WPARAM(0),LPARAM((x as u16 as u32|(y as u16 as u32)<<16) as isize));};
+            move_to(y);
+            if pointer>=3{move_to(y-(rr.bottom-rr.top));}
+            if pointer==4{send(list,0x02a3,WPARAM(0),LPARAM(0));} // WM_MOUSELEAVE, same tile cache
+           }
            let surface=Surface::new(w,h).unwrap();send(list,WM_PRINTCLIENT,WPARAM(surface.dc.0 as usize),LPARAM(4));let _=GdiFlush();let mut b=Buf::new(w,h,0);let bg=ui_palette().bg;for(i,v)in b.px.iter_mut().enumerate(){let raw=*surface.bits.add(i);let inv=255-(raw>>24);let channel=|shift:u32,back:u8|(((raw>>shift)&255)+(back as u32*inv+127)/255).min(255);*v=0xff000000|(channel(16,bg.0)<<16)|(channel(8,bg.1)<<8)|channel(0,bg.2);}
            crate::app_tests::save(dir.join(format!("profile-hover-{theme}-{}-{target}-{tag}.bmp",(scale*100.) as u32)),&b);
            let rows=(rr.top..rr.bottom).flat_map(|y|b.px[(y*w+rr.left)as usize..(y*w+rr.right)as usize].iter().copied()).collect::<Vec<_>>();let rw=(rr.right-rr.left)as usize;let rh=(rr.bottom-rr.top)as usize;send(combo,WM_KEYDOWN,WPARAM(0x1b),LPARAM(0));assert_eq!(send(combo,CB_GETDROPPEDSTATE,WPARAM(0),LPARAM(0)).0,0);(rows,rw,rh)
           };
           let (idle,w,h)=capture(0,0,"idle");let (hover,ww,hh)=capture(0,1,"hover");assert_eq!((w,h),(ww,hh));let(selected,ww,hh)=capture(target,0,"selected");assert_eq!((w,h),(ww,hh));let(xhot,_,_)=capture(target,if target==6{2}else{1},"xhot");
-          let n=idle[..w].iter().zip(&selected[..w]).filter(|(a,b)|a!=b).count();let hdiff=idle[..w].iter().zip(&hover[..w]).filter(|(a,b)|a!=b).count();let xd=selected[..w].iter().zip(&xhot[..w]).filter(|(a,b)|a!=b).count();
-          println!("[PROFILE-EDGE] theme={theme} scale={scale} row={target} separator changed selected={n} hover={hdiff} xhot={xd}");bad+=n+hdiff+xd;
-          for y in 0..h{for x in w-px(2.) as usize..w{let i=y*w+x;assert_eq!(idle[i],hover[i]);assert_eq!(idle[i],selected[i]);assert_eq!(idle[i],xhot[i]);}}
+          let prev=send(combo,CB_GETITEMDATA,WPARAM(row-1),LPARAM(0)).0 as usize;
+          let (prev_sel,_,_)=capture(prev,0,"previous-selected");
+          let (prev_hot,_,_)=capture(0,3,"previous-hover");
+          let (restored,_,_)=capture(0,4,"mouseleave");
+          let p=ui_palette();let rgb=|(r,g,b):Rgb|0xff000000u32|(u32::from(r)<<16)|(u32::from(g)<<8)|u32::from(b);
+          let surface=rgb(list_scroll::surface_color(p));let rule=rgb(mix(p.surface,p.muted,0.28));
+          let right=w as i32-px(2.);
+          let pill=design::profile_pill(RECT{left:0,top:0,right,bottom:h as i32});
+          let mut mask=Buf::new(w as i32,h as i32,0);
+          mask.fill_rr(pill.left,pill.top,pill.right-pill.left,pill.bottom-pill.top,px(8.) as f32,(255,255,255),255);
+          for y in 0..h{for x in 0..w{
+           let i=y*w+x;
+           let on_rule=y<px(1.) as usize && (px(9.)..right-px(36.)).contains(&(x as i32));
+           if on_rule{
+            assert_eq!(idle[i],rule,"unrelated group boundary must stay visible");
+            assert_eq!(restored[i],rule,"mouseleave must restore a cached boundary");
+            assert_eq!(prev_sel[i],surface,"no rule below a selected row");
+            assert_eq!(prev_hot[i],surface,"no cached rule below a hovered row");
+           }
+           if mask.px[i]>>24==0{
+            let expected=if on_rule{surface}else{idle[i]};
+            for active in [&hover,&selected,&xhot]{assert_eq!(active[i],expected,"ink outside rounded profile at ({x},{y}), theme={theme} scale={scale} row={target}");}
+           }
+          }}
         }
         send(combo,WM_SETFONT,WPARAM(original_font.0 as usize),LPARAM(0));del_font(font);
        }
       }UI_SCALE.with(|v|v.set(old_scale));
-     }assert_eq!(bad,0,"separator changed length/ink when selection or X was hovered");
+     }
     }
 
 }

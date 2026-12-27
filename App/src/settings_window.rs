@@ -8,6 +8,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, GetFocus};
 use windows::Win32::UI::Shell::ShellExecuteW;
 
 mod design;
+mod font_removal;
 mod full_download;
 mod updates;
 mod model_storage;
@@ -50,7 +51,6 @@ const REPLAY_TIMING:i32=7121;
 const TEXT_SLIDER:i32=7110;
 const SIZE_VALUE:i32=7111;
 const IMPORT_FONT:i32=7113;
-const REMOVE_FONT:i32=7140;
 const GAME_RESET:i32=7141;
 const VERSIONS:i32=7114;
 const FIND_VERSIONS:i32=7115;
@@ -263,8 +263,9 @@ fn hover_candidate(s: Settings) -> Option<HoverPreview> {
                 let _ = ScreenToClient(info.hwndList, &mut point);
                 let mut client = RECT::default();
                 let _ = GetClientRect(info.hwndList, &mut client);
-                if list_scroll::has_rail(b.hwnd) {client.right-=list_scroll::gutter_width();}
+                client.right-=list_scroll::visible_gutter(b.hwnd);
                 if inside(point, client) {
+                    if list_scroll::over_action(b.hwnd,point.x,point.y){return None}
                     // LB_ITEMFROMPOINT's high word distinguishes a real hit from the nearest item.
                     let packed = (point.x as u32 & 0xffff) | ((point.y as u32 & 0xffff) << 16);
                     let hit = send(info.hwndList, LB_ITEMFROMPOINT, WPARAM(0), LPARAM(packed as isize)).0 as u32;
@@ -497,7 +498,7 @@ impl Panel {
             self.raw_control("BUTTON",title,id,x,14,44,48,button_style);
         }
         // This space belongs to the rail on every page, even while previewing changes.
-        self.raw_control("BUTTON","Доступно обновление",updates::NOTICE,12,
+        self.raw_control("BUTTON","Проверить обновления",updates::NOTICE,12,
             FOOTER_Y-FEEDBACK_FOOTER_GAP-FEEDBACK_HEIGHT-10-60,200,60,button_style);
         self.raw_control("BUTTON","Обратная связь",FEEDBACK,12,
             FOOTER_Y-FEEDBACK_FOOTER_GAP-FEEDBACK_HEIGHT,200,FEEDBACK_HEIGHT,button_style);
@@ -546,7 +547,7 @@ impl Panel {
         changes::build(self);
         for &child in &self.common {
             unsafe {
-                if GetDlgCtrlID(child) != updates::NOTICE { let _ = ShowWindow(child, SW_SHOWNA); }
+                let _ = ShowWindow(child, SW_SHOWNA);
             }
         }
         unsafe{updates::sync(self.hwnd);finder::close(self.hwnd);}
@@ -639,6 +640,8 @@ pub fn show_versions(main:HWND){
     refresh();
 }
 
+pub fn check_updates_on_launch() { updates::launch(); }
+
 pub fn show(main: HWND) {
     let existing = PANEL.with(|p| p.borrow().as_ref().map(|p| p.hwnd));
     if let Some(hwnd) = existing {
@@ -646,6 +649,7 @@ pub fn show(main: HWND) {
             let _ = ShowWindow(hwnd, SW_RESTORE);
             let _ = SetForegroundWindow(hwnd);
             transition::repaint(hwnd);
+            updates::opened(hwnd);
         }
         return;
     }
@@ -656,7 +660,7 @@ pub fn show(main: HWND) {
             let _ = ShowWindow(hwnd, SW_SHOW);
             let _ = SetForegroundWindow(hwnd);
             transition::repaint(hwnd);
-            updates::start(hwnd, false);
+            updates::opened(hwnd);
         }
         crate::refresh_clock();
     }
@@ -986,9 +990,6 @@ pub fn refresh() {
                         }
                     }
                     if p.page==2 {
-                        if let Ok(button)=GetDlgItem(Some(p.hwnd),REMOVE_FONT){
-                            enable(button,s.text_font>=0x40000000);
-                        }
                         if let Ok(slider)=GetDlgItem(Some(p.hwnd),TEXT_SLIDER) {
                             if send(slider,WM_USER,WPARAM(0),LPARAM(0)).0!=s.text_size as isize{
                                 send(slider,TBM_SETPOS,WPARAM(1),LPARAM(s.text_size as isize));
@@ -1011,6 +1012,18 @@ pub fn refresh() {
                         enable(binding.hwnd,active);
                         for &(hwnd, _) in &binding.choices { enable(hwnd, active); }
                         let value = if binding.field==Field::Shape && !s.cover {3} else {pending.unwrap_or_else(|| binding.field.value(&s, editing)) as usize};
+                        if binding.field==Field::Autostart {
+                            let label=match (value!=0).then(crate::startup::approval) {
+                                Some(crate::startup::Approval::Disabled)=>crate::startup::BLOCKED_LABEL,
+                                Some(crate::startup::Approval::Unknown)=>crate::startup::CHECK_LABEL,
+                                _=>"Запускать с Windows",
+                            };
+                            let label=loc::tr(label);
+                            if window_text(binding.hwnd)!=label {
+                                let _=SetWindowTextW(binding.hwnd,&HSTRING::from(label));
+                                let _=InvalidateRect(Some(binding.hwnd),None,false);
+                            }
+                        }
                         if !binding.choices.is_empty() {
                             if binding.value != value {
                                 binding.value = value;
@@ -1111,26 +1124,6 @@ fn message(hwnd: HWND, text: &str) {
     unsafe {
         popup::info(hwnd,DISPLAY_RELEASE_NAME,loc::tr(text));
     }
-}
-
-fn remove_typeface(hwnd:HWND) {
-    let id=draft_values().0.text_font;
-    let names=text_fonts::removal_names(id);
-    if names.is_empty(){return}
-    let prompt=format!("{}\n\n{}\n\n{}",loc::tr("Удалить из WaveBar?"),names,loc::tr("Удаляется только импортированная копия из WaveBar."));
-    if unsafe{popup::ask(hwnd,DISPLAY_RELEASE_NAME,&prompt,false)}!=IDYES{return}
-    let result=text_fonts::remove(id);
-    with_all(|a|{
-        if text_fonts::sanitize(a.set.text_font)!=a.set.text_font {
-            a.set.text_font=text_fonts::sanitize(22);
-            set_dword(SKEY,"TextFont",a.set.text_font);
-            a.invalidate();
-            a.place();
-        }
-    });
-    PANEL.with(|state|if let Some(p)=state.borrow_mut().as_mut(){p.clear_font_choice()});
-    rebuild();
-    if let Err(msg)=result {message(hwnd,&msg)}
 }
 
 fn import_typeface(hwnd:HWND) {
@@ -1426,7 +1419,6 @@ unsafe fn proc_inner(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
                 });
                 return LRESULT(0);
             }
-            if id==REMOVE_FONT {remove_typeface(hwnd);return LRESULT(0);}
             if id==IMPORT_FONT {import_typeface(hwnd);return LRESULT(0);}
             if id==connections::HELP {connections::toggle(hwnd);return LRESULT(0);}
             if id==OBS_COPY {
@@ -1442,7 +1434,7 @@ unsafe fn proc_inner(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
             }
             if id==CHECK_UPDATE || id==updates::NOTICE {
                 if event == BN_CLICKED as usize {
-                    if id==CHECK_UPDATE { updates::start(hwnd, true); } else { updates::open(hwnd); }
+                    if id==CHECK_UPDATE { updates::manual(hwnd); } else { updates::activate(hwnd); }
                 }
                 return LRESULT(0);
             }
@@ -2145,7 +2137,7 @@ unsafe fn paint_control(item:&DrawItem,target:HDC) {
         let selected=DROPPED.with(|v|v.get()==Some(item.hwnd)) && OPEN_INDEX.with(|v|v.get()==item.item_id as isize);
         let surface=list_scroll::surface_color(p);
         fill(item.dc,rc,surface);
-        if list_scroll::has_rail(item.hwnd) { rc.right-=list_scroll::gutter_width(); }
+        rc.right-=list_scroll::visible_gutter(item.hwnd);
         let index = if item.item_id == u32::MAX {
             send(item.hwnd, CB_GETCURSEL, WPARAM(0), LPARAM(0)).0
         } else {
@@ -2155,7 +2147,9 @@ unsafe fn paint_control(item:&DrawItem,target:HDC) {
         if profile_row{
             let pad=list_scroll::content_pad();
             rc.left+=pad;rc.right-=pad+(2.*scale).round() as i32;
-            design::profile_separator(item.hwnd,item.dc,index as usize,rc,p);
+            if !list_scroll::native_profile_boundary_touches(item.hwnd,index as i32,hover){
+                design::profile_separator(item.hwnd,item.dc,index as usize,rc,p);
+            }
         }
         if selected || hover {
             let inset=(4.*scale).round() as i32;
@@ -2855,6 +2849,38 @@ mod hover_tests {
             }
             DestroyWindow(hwnd).unwrap();
         }
+    }
+
+    #[test]
+    #[ignore = "requires a process-private registry hive and separate QA desktop"]
+    fn native_autostart_registers_on_click_and_leaves_other_drafts_pending() {
+        let dir = std::env::var_os("WAVEBAR_QA_HIVE_DIR").expect("private registry hive required");
+        let marker = std::path::Path::new(&dir).join(format!("qa-{}.ready",std::process::id()));
+        assert!(marker.is_file(), "do not run against the signed-in user's registry");
+        crate::startup::with_private_hive(|| {
+            assert!(!crate::startup::registered());
+            let hwnd = create_panel(HWND::default()).unwrap();
+            transition::switch(8);
+            refresh();
+            stage(Field::Fps,1);
+            let toggle = PANEL.with(|s| s.borrow().as_ref().unwrap().bindings.iter()
+                .find(|b| b.field==Field::Autostart).unwrap().hwnd);
+            let draft = |f| PANEL.with(|s| s.borrow().as_ref().unwrap().draft.value(f,""));
+            let shown = || PANEL.with(|s| s.borrow().as_ref().unwrap().bindings.iter()
+                .find(|b| b.field==Field::Autostart).unwrap().value);
+            assert_eq!(shown(),0);
+            assert_eq!(draft(Field::Fps),Some(1));
+            unsafe { send(toggle,BM_CLICK,WPARAM(0),LPARAM(0)); }
+            assert!(crate::startup::registered(),"first native click must register the executable before Apply All");
+            assert_eq!(shown(),1);
+            assert_eq!(draft(Field::Autostart),None);
+            assert_eq!(draft(Field::Fps),Some(1));
+            unsafe { send(toggle,BM_CLICK,WPARAM(0),LPARAM(0)); }
+            assert!(!crate::startup::registered(),"second native click must remove immediately");
+            assert_eq!(shown(),0);
+            assert_eq!(draft(Field::Fps),Some(1));
+            unsafe { DestroyWindow(hwnd).unwrap(); }
+        });
     }
 
     #[test]

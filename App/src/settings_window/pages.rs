@@ -252,12 +252,10 @@ impl Panel {
                 self.section("ДЛИННЫЕ СТРОКИ", 424);
                 self.combo("Скорость прокрутки", 462, MarqSpeed, &["Медленно", "Обычно", "Быстро"]);
                 self.section("МОИ ШРИФТЫ",526);
-                self.button("Удалить выбранный шрифт",REMOVE_FONT,28,697,860);
-                self.label("Удаляется только импортированная копия из WaveBar.",28,745,840,58);
                 self.button("Добавить шрифт…",IMPORT_FONT,28,562,415);
                 self.button("Лицензии шрифтов", FONT_LICENSES, 470, 562, 415);
                 self.note("TTF, OTF, TTC, OTC, WOFF и WOFF2. Импорт сохраняется только в WaveBar. Для смены шрифта нажмите «Применить всё».",613);
-                self.button("Google Fonts",FONT_SITE,28,814,420);
+                self.button("Google Fonts",FONT_SITE,28,697,420);
             }
             3 => {
                 self.fx_group("НАЗВАНИЕ", 85, 0);

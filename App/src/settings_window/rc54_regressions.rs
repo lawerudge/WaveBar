@@ -43,7 +43,12 @@ fn widget_switch_can_reverse_under_opaque_veil_and_finish_once() {
         let _=ShowWindow(hwnd,SW_SHOWNOACTIVATE);
         repaint(hwnd);
         let page=||PANEL.with(|p|p.borrow().as_ref().unwrap().page);
-        let press=|target|{send(GetDlgItem(Some(hwnd),100+target as i32).unwrap(),BM_CLICK,WPARAM(0),LPARAM(0));};
+        let press=|target| {
+            let id=GROUP_START+page_group(target) as i32;
+            let button=GetDlgItem(Some(hwnd),id).expect("Widget/Card sidebar button must exist");
+            assert!(IsWindowVisible(button).as_bool(),"sidebar button {id} must be visible");
+            send(button,BM_CLICK,WPARAM(0),LPARAM(0));
+        };
         // Advance the actual timer through its boundaries without wall-clock sleeps.
         for expected in [CARD,0,CARD,0] {
             press(expected);

@@ -22,7 +22,7 @@ internal static class BrowserMaintenance {
    var data=new Dictionary<string,OwnedFiles.Entry>(StringComparer.Ordinal);
    Action<string,string,long> add=(rel,sha,len)=>data.Add(rel,new OwnedFiles.Entry(rel,sha,len));
    add("Browser/manifest.json","2717d323b5a69a9b278239056664c11a0e36c3976cce09124c1c53721ca46ff7",3538);
-   add("Browser-Firefox/manifest.json","a97a1a807c87bccb04ef3fe4e85e86e11f22c3e2d3d447baffd12da614fefeb6",3437);
+   add("Browser-Firefox/manifest.json","bcebc83dd78861b1b1c1541c10b54ea0804b5b1aea761765e999b9002ab3a959",3411);
    foreach(string dir in Dirs.Take(2)){
      add(dir+"/relay.js","86e3aa515571a8fdbc1f31b9cca3c51cf79e98d0562981e23b5481e92e774490",517);
      add(dir+"/player.js","0bac31de5681cedb42d6244a8dd97c1d8a833fbf200c38accf9efa3206c9a80a",2109);
@@ -49,7 +49,12 @@ internal static class BrowserMaintenance {
      var f=line.Split('\t');long size;
      if(f.Length!=3||f[0].Length!=64||!f[0].All(ch=>"0123456789abcdef".Contains(ch))||!Int64.TryParse(f[1],NumberStyles.None,CultureInfo.InvariantCulture,out size)||size<=0||f[1]!=size.ToString(CultureInfo.InvariantCulture)||prev!=null&&StringComparer.Ordinal.Compare(prev,f[2])>=0)throw new IOException("Browser ownership receipt entry invalid.");
      string rel=f[2];OwnedFiles.Entry known;
-     if(stat.TryGetValue(rel,out known)){bool approvedPrior=rel=="Browser-Guide/WaveBar-Browser-Setup-5s.mp4"&&size==406528&&f[0]=="d2e6479dadda59d38fb81f39899690d769e721c7d1c1a7ffa8d0d804494a0f59";if(!approvedPrior&&(size!=known.bytes||f[0]!=known.hash))throw new IOException("Browser static asset receipt not recognized: "+rel);}
+     if(stat.TryGetValue(rel,out known)){
+       bool approvedPrior=(rel=="Browser-Guide/WaveBar-Browser-Setup-5s.mp4"&&size==406528&&f[0]=="d2e6479dadda59d38fb81f39899690d769e721c7d1c1a7ffa8d0d804494a0f59")
+         ||(rel=="Browser-Firefox/manifest.json"&&((size==3437&&f[0]=="a97a1a807c87bccb04ef3fe4e85e86e11f22c3e2d3d447baffd12da614fefeb6")
+           ||(size==3411&&f[0]=="4c613ae45c54d36e9562180246351400a5e0eb6cc1b0dd1c0d7418cf7a54ea39")));
+       if(!approvedPrior&&(size!=known.bytes||f[0]!=known.hash))throw new IOException("Browser static asset receipt not recognized: "+rel);
+     }
      else if(Hosts.Contains(rel,StringComparer.Ordinal)){var expected=HostBytes(root,rel==Hosts[1]);if(size!=expected.Length||f[0]!=Hash(expected))throw new IOException("Browser host receipt does not identify this executable.");}
      else if(!Dynamic.Contains(rel)||size>MaxDynamicBytes)throw new IOException("Browser ownership path not allowed: "+rel);
      list.Add(new OwnedFiles.Entry(rel,f[0],size));prev=rel;
