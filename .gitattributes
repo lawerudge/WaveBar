@@ -12,3 +12,7 @@ legal/** -text !eol
 *.ttf binary
 *.mp4 binary
 *.bgra binary
+
+# Original third-party copyright notices are documentation, not application code.
+App/runtime-notices/Rust-Standard-Library-Copyright.html linguist-documentation
+legal/English/runtime-notices/Rust-Standard-Library-Copyright.html linguist-documentation
