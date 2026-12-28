@@ -1,4 +1,4 @@
-// WaveBar 1.1 first-use offline asset preparation for Windows x64.
+// WaveBar 1.2 first-use offline asset preparation for Windows x64.
 // The only arguments are two exact, built-in language codes, never text or paths.
 // No NuGet, PowerShell, service, account, elevation or global installation.
 using System;
@@ -222,7 +222,7 @@ internal static class Prepare {
         var req=(HttpWebRequest)WebRequest.Create(url);
         req.Method="GET";req.AllowAutoRedirect=false;req.UseDefaultCredentials=false;req.Credentials=null;
         req.Proxy=null;req.CookieContainer=null;req.PreAuthenticate=false;req.AutomaticDecompression=DecompressionMethods.None;
-        req.Timeout=60000;req.ReadWriteTimeout=60000;req.UserAgent="WaveBar/1.1 offline-pack-v2";req.KeepAlive=false;
+        req.Timeout=60000;req.ReadWriteTimeout=60000;req.UserAgent="WaveBar/1.2 offline-pack-v2";req.KeepAlive=false;
         var timer=Stopwatch.StartNew();
         using(var response=(HttpWebResponse)req.GetResponse()) {
             if(response.StatusCode!=HttpStatusCode.OK||response.ResponseUri!=url||

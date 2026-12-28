@@ -1,4 +1,4 @@
-# Run as a separate PowerShell process. Uses only synthetic staging data.
+﻿# Run as a separate PowerShell process. Uses only synthetic staging data.
 $ErrorActionPreference='Stop'
 $root=Join-Path $PSScriptRoot '..\res\browser'
 $env:LOCALAPPDATA=Join-Path $env:TEMP ("WaveBar-qa-"+[Guid]::NewGuid().ToString('N'))

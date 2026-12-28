@@ -25,6 +25,16 @@ $text=[Text.Encoding]::ASCII.GetString($appBytes)
 foreach($forbidden in @('WAVEBAR_QA_HIVE_DIR','WaveBar-QA-private','RUST_TEST_THREADS')){if($text.Contains($forbidden)){throw 'QA test binary cannot be staged as the release application'}}
 $up=[Reflection.Assembly]::ReflectionOnlyLoad([IO.File]::ReadAllBytes((Regular (Join-Path $root 'Update.exe'))))
 $un=[Reflection.Assembly]::ReflectionOnlyLoad([IO.File]::ReadAllBytes((Regular (Join-Path $root 'Uninstall.exe'))))
+foreach($name in @('Update.exe','Uninstall.exe')){
+ $meta=[Diagnostics.FileVersionInfo]::GetVersionInfo((Regular (Join-Path $root $name)))
+ $asm=if($name -eq 'Update.exe'){$up}else{$un}
+ $purpose=if($name -eq 'Update.exe'){'Updater'}else{'Uninstaller'}
+ if($asm.GetName().Version.ToString() -cne "$Version.0" -or $meta.ProductName -cne "WaveBar $label" -or
+    $meta.FileDescription -cne "WaveBar $label $purpose" -or $meta.ProductVersion -cne $Version -or
+    ('{0}.{1}.{2}.{3}' -f $meta.FileMajorPart,$meta.FileMinorPart,$meta.FileBuildPart,$meta.FilePrivatePart) -cne "$Version.0"){
+    throw "Wrong version or product metadata: $name"
+ }
+}
 foreach($asm in @($up,$un)){if(!$asm.ReflectionOnly){throw 'Expected read-only metadata load'};Match (Resource $asm 'WaveBar.Update.PublicKey') $pin 'publisher update key'}
 foreach($pair in @(@('WaveBar.Update.Logo','App\res\app.ico'),@('WaveBar.Update.Rubik','App\res\fonts\rubik\Rubik[wght].ttf'))){Match (Resource $up $pair[0]) ([IO.File]::ReadAllBytes((Regular (Join-Path $source $pair[1])))) $pair[0]}
 $refs=@{'runtime-content.tsv'='Uninstaller\runtime-content.tsv';'model_catalog.tsv'='Uninstaller\provision\model_catalog.tsv';'quality_catalog.tsv'='Uninstaller\provision\quality_catalog.tsv';'uninstall_i18n.psv'='Uninstaller\uninstall_i18n.psv'}

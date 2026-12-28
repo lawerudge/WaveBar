@@ -33,6 +33,6 @@ Resources/MODEL-CATALOG.tsv
 Resources/README.md
 Resources/app.ico
 Resources/wavebar.png
-Source/WaveBar-1.1-Source.zip
+Source/WaveBar-1.2-Source.zip
 Update.exe
 WaveBar.exe

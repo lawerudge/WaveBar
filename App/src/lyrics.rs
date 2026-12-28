@@ -35,6 +35,7 @@ mod regional;
 mod recording_alias;
 mod word_sync;
 mod display_words;
+mod karaoke_tail;
 #[cfg(test)]
 mod historical_regression;
 #[cfg(test)] mod source_priority_tests;

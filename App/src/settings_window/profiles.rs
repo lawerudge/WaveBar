@@ -184,7 +184,7 @@ fn decode(bytes: &[u8]) -> Option<Vec<(Field, i32)>> {
                     // A removed custom font should not replace the user's current face.
                     return Some((
                         field,
-                        fonts.iter().position(|&(id, _)| id == value as u32)? as i32,
+                        fonts.iter().position(|(id, _)| *id == value as u32)? as i32,
                     ));
                 }
                 let mut valid = Settings::default();
@@ -495,7 +495,7 @@ fn neutral_profile_caption_fits_between_preview_and_save_at_fractional_scales() 
         let px=|v:i32|(v as f32 * scale).round() as i32;
         assert!(px(LABEL_X) > px(LEFT + 550)); // right edge of the preview-title area
         assert!(px(SAVE_X) - px(SELECT_X) - px(SELECT_W) >= px(10)-1);
-        let font=make_font(px(16).max(8),400,text_fonts::face(22));
+        let font=make_font(px(16).max(8),400,text_fonts::fixed_face(22));
         let room=px(SELECT_W)-px(13)-px(32);
         for caption in ["Пользовательские настройки","Custom settings"] {
             let measured=mask_text_width(font,caption);
@@ -658,7 +658,7 @@ fn saved_profiles_keep_their_font_across_catalog_changes() {
             field.write(&mut target, &mut false, value);
         }
         assert_eq!(target.text_font, id);
-        assert_eq!(text_fonts::face(target.text_font), face);
+        assert_eq!(text_fonts::face(target.text_font).as_ref(), face);
     }
 }
 

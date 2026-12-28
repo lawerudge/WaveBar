@@ -71,16 +71,16 @@ impl Panel {
     fn note(&mut self, text: &str, y: i32) {
         self.label(text, 28, y, 840, 70.min(700 - y));
     }
-    fn combos(&mut self, title: &str, y: i32, field: Field, catalog: &[(u32, &str)]) {
-        self.combo(title, y, field, &catalog.iter().map(|e| e.1).collect::<Vec<_>>());
+    fn combos<T:AsRef<str>>(&mut self, title: &str, y: i32, field: Field, catalog: &[(u32, T)]) {
+        self.combo(title, y, field, &catalog.iter().map(|e| e.1.as_ref()).collect::<Vec<_>>());
         if field==Field::Font {
             let hwnd=self.bindings.last().unwrap().hwnd;
             // Keep the stable font ID with the row, including user imports.
             unsafe {
                 send(hwnd,CB_SETITEMHEIGHT,WPARAM(0),LPARAM(self.px(33) as isize));
                 send(hwnd,windows::Win32::UI::Controls::CB_SETMINVISIBLE,WPARAM(8),LPARAM(0));
-                for (i,&(id,_)) in catalog.iter().enumerate() {
-                    send(hwnd,CB_SETITEMDATA,WPARAM(i),LPARAM(id as isize + 1));
+                for (i,(id,_)) in catalog.iter().enumerate() {
+                    send(hwnd,CB_SETITEMDATA,WPARAM(i),LPARAM(*id as isize + 1));
                 }
             }
         }
@@ -384,10 +384,7 @@ impl Panel {
                     Fps,
                     &[
                         "Авто · по монитору",
-                        "30 FPS",
                         "60 FPS",
-                        "90 FPS",
-                        "120 FPS",
                         "144 FPS",
                         "240 FPS",
                         "360 FPS",

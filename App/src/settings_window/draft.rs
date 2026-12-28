@@ -76,7 +76,20 @@ pub(super) enum Field {
     EndColor,
 }
 
-const RATES: &[u32] = &[0, 30, 60, 90, 120, 144, 240, 360];
+use crate::frame_clock::RATES;
+#[cfg(test)] mod qa_rate_picker {
+    use super::*;
+    #[test] fn native_setting_round_trip() {
+        let mut s=Settings::default();let mut editing=false;
+        for (index,hz) in [0u32,60,144,240,360].into_iter().enumerate() {
+            assert!(Field::Fps.write(&mut s,&mut editing,index as i32).is_some());
+            assert_eq!(s.frame_limit,hz);
+            assert_eq!(Field::Fps.value(&s,editing),index as i32);
+        }
+        assert!(Field::Fps.write(&mut s,&mut editing,5).is_none());
+        assert_eq!(s.frame_limit,360);
+    }
+}
 const DURATIONS: &[u32] = &[220, 420, 650, 900];
 const IDLE: &[u32] = &[350, 650, 1000];
 const PAUSE: &[u32] = &[200, 350, 500, 800];

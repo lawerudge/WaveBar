@@ -11,6 +11,14 @@ using System.Text.RegularExpressions;
 #if WAVEBAR_FIXTURE_V2
 [assembly:System.Reflection.AssemblyVersion("1.2.0.0")]
 #endif
+#if !QA_FIXTURE
+[assembly:System.Reflection.AssemblyVersion("1.2.0.0")]
+[assembly:System.Reflection.AssemblyFileVersion("1.2.0.0")]
+[assembly:System.Reflection.AssemblyInformationalVersion("1.2.0")]
+[assembly:System.Reflection.AssemblyProduct("WaveBar 1.2")]
+[assembly:System.Reflection.AssemblyTitle("WaveBar 1.2 Updater")]
+[assembly:System.Reflection.AssemblyDescription("WaveBar 1.2 Updater")]
+#endif
 internal sealed class Transaction : IDisposable {
     readonly Pins pin=new Pins(); readonly string self,home,tx,group,id,stage,backup;
     HelperProgress progress; bool verifiedCleanup,ownsWork;

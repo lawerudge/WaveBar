@@ -191,7 +191,7 @@ mod tests {
     #[test]
     fn track_baseline_is_independent_of_lowercase_descenders(){
         for id in [0,22,24] {
-            let font=make_font(22,500,text_fonts::face(id));
+            let font=make_font(22,500,text_fonts::face(id).as_ref());
             let ink=|s|centered(font,s,350,48,DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_NOCLIP,false);
             let one=ink("HAT");
             let two=ink("HAT gyp");
@@ -203,8 +203,9 @@ mod tests {
     }
     #[test]
     fn all_fonts_are_centered_and_fit_both_rows() {
-        for &(id, label) in text_fonts::catalog().iter() {
-            let font = make_font(23, 600, text_fonts::face(id));
+        for (id, label) in text_fonts::catalog().iter() {
+            let id=*id;
+            let font = make_font(23, 600, text_fonts::face(id).as_ref());
             let ink = centered(font, "Ёжик · Night рыба", 400, 48, DT_LEFT | DT_VCENTER | DT_SINGLELINE, true);
             del_font(font);
             let visible = |r: &[u8]| r.iter().any(|a| *a > 0);

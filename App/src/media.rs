@@ -3,7 +3,7 @@
 //! Runs on its own thread. Session events wake it on seeks, pauses and rate changes.
 
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -42,10 +42,14 @@ pub struct Snapshot {
     pub source: String,
     pub pos_ms: i64,
     pub dur_ms: i64,
+    /// A known seekable recording changed before Windows provided its new range.
+    pub(crate) timeline_pending: bool,
+    pub(crate) position_unknown:bool,
     pub rate: f64,
     /// Time at which pos_ms was measured. Retained when temporarily reusing a snapshot.
     pub captured_at: Option<Instant>,
     pub art: Option<Arc<Art>>,
+    pub(crate) cover_pending:bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -76,12 +80,19 @@ pub enum Cmd {
     Toggle,
     Next,
     Prev,
-    /// Jump to this position, in milliseconds.
-    Seek(i64),
+    /// Resolve a fraction against the confirmed range of this particular recording.
+    Seek(ShuffleTrack, f32, Instant),
     Shuffle(ShuffleTrack, Instant),
 }
 
 mod covers;
+mod handoff;
+use handoff::{CoverRead, Sample};
+type ArtRequest = (u64, String, Properties);
+static NEXT_ART_GENERATION:AtomicU64=AtomicU64::new(1);
+fn wake(tx:&Weak<Sender<Cmd>>, pending:&AtomicBool) {
+    if !pending.swap(true,Ordering::AcqRel) { if let Some(tx)=tx.upgrade(){let _=tx.send(Cmd::Refresh);} }
+}
 mod actions;
 pub(crate) mod play_button;
 const ART_SIDE: i32 = 176;
@@ -107,9 +118,7 @@ impl Watch {
     fn new(session: Session, tx: Weak<Sender<Cmd>>, pending: Arc<AtomicBool>, metadata_dirty: Arc<AtomicBool>) -> Self {
         // Never block a WinRT callback on a media read or build up a queue of obsolete samples.
         let notify = move || {
-            if !pending.swap(true, Ordering::AcqRel) {
-                if let Some(tx) = tx.upgrade() { let _ = tx.send(Cmd::Refresh); }
-            }
+            wake(&tx,&pending);
             Ok(())
         };
         let changed = notify.clone();
@@ -124,43 +133,90 @@ impl Watch {
     }
 }
 
+enum NativeIntent { Toggle, Next, Prev, Seek(u64,i64,Instant) }
+#[derive(Default)]
+struct NativeQueue {
+    queued:std::collections::VecDeque<(Session,NativeIntent)>,
+    active:Option<(windows_future::IAsyncOperation<bool>,Instant)>,
+}
+impl NativeQueue {
+    fn push(&mut self, s:Session, intent:NativeIntent){
+        if matches!(intent,NativeIntent::Seek(..)){self.queued.retain(|(_,c)|!matches!(c,NativeIntent::Seek(..)));}
+        if self.queued.len()<32{self.queued.push_back((s,intent));}
+    }
+    fn retain_seek(&mut self,generation:u64){
+        self.queued.retain(|(_,i)|!matches!(i,NativeIntent::Seek(g,_,at) if *g!=generation || at.elapsed()>=Duration::from_secs(2)));
+    }
+    fn tick(&mut self, session:Option<&Session>, seek_ready:bool)->bool {
+        if let Some((op,at))=self.active.take(){
+            match op.Status() {
+                Ok(windows_future::AsyncStatus::Started) if at.elapsed()<Duration::from_secs(2)=>{self.active=Some((op,at));return false;}
+                Ok(windows_future::AsyncStatus::Completed)=>{let _=op.GetResults();}
+                _=>{let _=op.Cancel();}
+            }
+            // Re-read identity/range before running the next action; a completed skip
+            // may have replaced the recording since a seek was originally queued.
+            return true;
+        }
+        while let Some((s,intent))=self.queued.pop_front(){
+            if Some(&s)!=session{continue;}
+            if matches!(intent,NativeIntent::Seek(..)) {
+                if !seek_ready {self.queued.push_front((s,intent));break;}
+                if !s.GetPlaybackInfo().and_then(|i|i.Controls()).and_then(|c|c.IsPlaybackPositionEnabled()).unwrap_or(false) {continue;}
+            }
+            let op=match intent {
+                NativeIntent::Toggle=>s.TryTogglePlayPauseAsync(),NativeIntent::Next=>s.TrySkipNextAsync(),
+                NativeIntent::Prev=>s.TrySkipPreviousAsync(),NativeIntent::Seek(_,ms,_)=>s.TryChangePlaybackPositionAsync(ms.saturating_mul(10_000)),
+            };
+            if let Ok(op)=op{self.active=Some((op,Instant::now()));break;}
+        }
+        false
+    }
+}
+
 pub fn spawn(rx: Receiver<Cmd>, tx: Weak<Sender<Cmd>>, deliver: impl Fn(Snapshot) + Send + 'static) {
     std::thread::spawn(move || {
         let initialized = unsafe { RoInitialize(RO_INIT_MULTITHREADED).is_ok() };
-        let (art_tx, art_rx) = std::sync::mpsc::channel::<(String, Properties)>();
+        let pending = Arc::new(AtomicBool::new(false));
+        let cover_wake=(tx.clone(),pending.clone());
+        let (art_tx, art_rx) = std::sync::mpsc::channel::<ArtRequest>();
         let (cover_tx, cover_rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             if unsafe { RoInitialize(RO_INIT_MULTITHREADED) }.is_err() { return; }
             let mut store = covers::Store::new();
             while let Ok(mut request) = art_rx.recv() {
                 while let Ok(newest) = art_rx.try_recv() { request = newest; }
-                let (key, props) = request;
+                let (generation, key, props) = request;
                 if let Some(hit) = store.lookup(&key) {
-                    if cover_tx.send((key.clone(), Some(hit), false)).is_err() { break; }
+                    if cover_tx.send((generation, CoverRead::Cache(hit))).is_err() { break; }
+                    wake(&cover_wake.0,&cover_wake.1);
                 }
                 // A cached cover appears immediately. A newer thumbnail from the
                 // player wins, but a failed refresh must never erase the hit.
-                let art = props.Thumbnail().ok().and_then(load_art).map(Arc::new);
-                if let Some(ref cover) = art { store.remember(&key, cover); }
-                if cover_tx.send((key, art, true)).is_err() { break; }
+                let read = read_thumbnail(&props);
+                if let CoverRead::Ready(ref cover)=read {store.remember(&key,cover);}
+                if cover_tx.send((generation, read)).is_err() { break; }
+                wake(&cover_wake.0,&cover_wake.1);
             }
             unsafe { RoUninitialize(); }
         });
         let mut plays=Plays::default(); let mut probes=Vec::new();
         let mut mgr: Option<Manager> = None;
         let mut cache = SessionCache::default();
-        let pending = Arc::new(AtomicBool::new(false));
+        let mut seek: Option<(ShuffleTrack,f32,Instant)>=None;
+        let mut native=NativeQueue::default();
         let metadata_dirty = Arc::new(AtomicBool::new(true));
         let mut watch: Option<Watch> = None;
         let mut session_epoch = 0u64;
-        let shuffle = actions::Controller::default();
+        let shuffle = actions::Controller::new(tx.clone(),pending.clone());
         let mut card_play = play_button::Controller::new(tx.clone());
         let mut last_good: Option<Snapshot> = None;
         let mut last_good_at = Instant::now();
         let mut resync = false;
         let mut power_resumed = false;
         loop {
-            let command = rx.recv_timeout(Duration::from_millis(180));
+            let reacquiring=watch.is_none() && last_good.is_some() && last_good_at.elapsed()<Duration::from_millis(1250);
+            let command = rx.recv_timeout(if native.active.is_some() || reacquiring {Duration::from_millis(32)}else{cache.poll_interval()});
             match command {
                 Ok(Cmd::Refresh) => pending.store(false, Ordering::Release),
                 Ok(Cmd::Resync) => resync = true,
@@ -176,20 +232,18 @@ pub fn spawn(rx: Receiver<Cmd>, tx: Weak<Sender<Cmd>>, deliver: impl Fn(Snapshot
                         shuffle.dispatch(manager, selected, track, clicked);
                     }
                 }
+                Ok(Cmd::Seek(track, fraction, clicked)) => {
+                    if fraction.is_finite() { seek=Some((track,fraction.clamp(0.,1.),clicked)); }
+                }
                 Ok(cmd) => {
                     if mgr.is_none() {
                         mgr = Manager::RequestAsync().ok().and_then(|op| op.join().ok());
                     }
                     let sess = mgr.as_ref().and_then(|m|pick_session(m,&mut plays,&mut probes));
                     if let Some(s) = &sess {
-                        let _ = match cmd {
-                            Cmd::Refresh | Cmd::Resync | Cmd::PowerResumed | Cmd::Shuffle(..) => unreachable!(),
-                            Cmd::Toggle => s.TryTogglePlayPauseAsync().and_then(|op| op.join()).map(|_| ()),
-                            Cmd::Next => s.TrySkipNextAsync().and_then(|op| op.join()).map(|_| ()),
-                            Cmd::Prev => s.TrySkipPreviousAsync().and_then(|op| op.join()).map(|_| ()),
-                            Cmd::Seek(ms) => s.TryChangePlaybackPositionAsync(ms.max(0).saturating_mul(10_000)).and_then(|op| op.join()).map(|_| ()),
-                        };
-                        metadata_dirty.store(true, Ordering::Release);
+                        let intent=match cmd { Cmd::Toggle=>NativeIntent::Toggle, Cmd::Next=>NativeIntent::Next,
+                            Cmd::Prev=>NativeIntent::Prev, _=>unreachable!() };
+                        native.push(s.clone(),intent);
                     }
                 }
                 Err(RecvTimeoutError::Timeout) => {}
@@ -204,20 +258,31 @@ pub fn spawn(rx: Receiver<Cmd>, tx: Weak<Sender<Cmd>>, deliver: impl Fn(Snapshot
                 shuffle.clear();
                 session_epoch = session_epoch.wrapping_add(1).max(1);
                 cache = SessionCache::default();
+                // A provider can briefly replace its session while skipping. Never borrow
+                // another application's artwork, or bring back art after the grace period.
+                if let Some(last)=last_good.as_ref().filter(|v|last_good_at.elapsed()<Duration::from_millis(1250)
+                    && sess.as_ref().and_then(|s|s.SourceAppUserModelId().ok()).is_some_and(|id|id.to_string()==v.source)) {
+                    cache.cover.current=last.art.clone();
+                }
                 metadata_dirty.store(true, Ordering::Release);
                 watch = sess.clone().map(|s| Watch::new(s, tx.clone(), pending.clone(), metadata_dirty.clone()));
             }
-            while let Ok((key, art, done)) = cover_rx.try_recv() {
-                if cache.metadata.as_ref().is_some_and(|meta| meta.key == key) {
-                    if art.is_some() { cache.art = art; }
-                    if done { cache.art_pending = false; }
-                }
+            while let Ok((generation, read)) = cover_rx.try_recv() {
+                if cache.cover.receive(generation,read)==Some(true){cache.art_pending=false;}
             }
             let fresh = sess.as_ref().and_then(|s| read(
                 s, &mut cache, &metadata_dirty, &art_tx, &mut resync, &mut power_resumed
             ));
             let snapshot = if let (Some((mut snapshot,status,status_sampled_at)), Some(s), Some(manager)) = (fresh, sess.as_ref(), mgr.as_ref()) {
                 snapshot.shuffle_session = session_epoch;
+                if let Some((track,fraction,clicked))=seek.take() {
+                    if track.matches(&snapshot) && !cache.switched.is_some_and(|at|clicked<at) && clicked.elapsed()<Duration::from_secs(2) {
+                        if snapshot.dur_ms>0 && !snapshot.timeline_pending && !cache.timeline.probing() && cache.metadata_request.is_none() {
+                            let time=cache.start.saturating_add((snapshot.dur_ms as f64*fraction as f64).round() as i64);
+                            native.push(s.clone(), NativeIntent::Seek(cache.cover.generation,time,clicked));
+                        }else if snapshot.timeline_pending || cache.timeline.probing() || cache.metadata_request.is_some(){seek=Some((track,fraction,clicked));}
+                    }
+                }
                 card_play.publish(s, &mut snapshot, status, status_sampled_at);
                 shuffle.observe(manager, s, &mut snapshot);
                 last_good_at = Instant::now();
@@ -234,15 +299,25 @@ pub fn spawn(rx: Receiver<Cmd>, tx: Weak<Sender<Cmd>>, deliver: impl Fn(Snapshot
                     held.shuffle_session = 0;
                     held.shuffle = None;
                     held.shuffle_smart = false;
+                    held.cover_pending=true;
                     held
                 } else {
                     last_good = None;
                     Snapshot::default()
                 }
             };
+            // A queued seek must still target the same identity when it reaches the front.
+            native.retain_seek(cache.cover.generation);
+            let ready=snapshot.has_session && !snapshot.position_unknown && snapshot.dur_ms>0 && snapshot.shuffle_session!=0 && !cache.timeline.probing() && cache.metadata_request.is_none() && !metadata_dirty.load(Ordering::Acquire);
+            if native.tick(sess.as_ref(),ready) {metadata_dirty.store(true,Ordering::Release);wake(&tx,&pending);}
+            if metadata_dirty.load(Ordering::Acquire) && sess.is_some(){wake(&tx,&pending);}
             deliver(snapshot);
         }
         shuffle.clear();
+        drop(native);
+        drop(cache);
+        drop(probes);
+        drop(card_play);
         drop(watch);
         drop(mgr);
         if initialized { unsafe { RoUninitialize() }; }
@@ -375,11 +450,24 @@ struct SessionCache {
     metadata: Option<Metadata>,
     metadata_request: Option<(windows_future::IAsyncOperation<Properties>, Instant)>,
     metadata_checked: Option<Instant>,
-    art: Option<Arc<Art>>,
+    cover: handoff::Cover,
+    timeline: handoff::Timeline,
+    switched: Option<Instant>,
+    start:i64,
     art_pending: bool,
     tries: u32,
     requested_art: Option<Instant>,
     clock: Option<Playhead>,
+}
+
+impl SessionCache {
+    fn poll_interval(&self)->Duration {
+        let now=Instant::now();
+        if self.metadata_request.as_ref().is_some_and(|(_,at)|now.saturating_duration_since(*at)<Duration::from_millis(450))
+            || self.timeline.probing() || self.timeline.changing() && self.switched.is_some_and(|at|now.saturating_duration_since(at)<Duration::from_millis(450)) {
+            Duration::from_millis(24)
+        }else{Duration::from_millis(180)}
+    }
 }
 
 struct Metadata {
@@ -476,9 +564,14 @@ fn metadata_is_bounded_and_single_line() {
 }
 
 fn update_metadata(s: &Session, cache: &mut SessionCache, dirty: &AtomicBool,
-                   art_tx: &Sender<(String, Properties)>) {
-    let due = cache.metadata_checked.is_none_or(|t| t.elapsed() >= Duration::from_millis(900));
-    if cache.metadata_request.is_none() && (dirty.swap(false, Ordering::AcqRel) || due) {
+                   art_tx: &Sender<ArtRequest>) {
+    let period=if cache.timeline.probing(){Duration::from_millis(100)}else{Duration::from_millis(900)};
+    let due = cache.metadata_checked.is_none_or(|t| t.elapsed() >= period);
+    // A provider metadata notification supersedes the request started for the preceding
+    // recording, even when it is still pending. Never publish that intermediate result.
+    let invalidated=dirty.swap(false,Ordering::AcqRel);
+    if invalidated { if let Some((op,_))=cache.metadata_request.take(){let _=op.Cancel();} }
+    if cache.metadata_request.is_none() && (invalidated || due) {
         let now = Instant::now();
         cache.metadata_checked = Some(now);
         cache.metadata_request = s.TryGetMediaPropertiesAsync().ok().map(|op| (op, now));
@@ -493,6 +586,7 @@ fn update_metadata(s: &Session, cache: &mut SessionCache, dirty: &AtomicBool,
         _ => { let _ = op.Cancel(); return; }
     }
     let Ok(props) = op.GetResults() else { return; };
+    if dirty.load(Ordering::Acquire) {return;}
     let title = props.Title().map(|h| display_metadata(&h)).unwrap_or_default();
     let artist = props.Artist().map(|h| display_metadata(&h)).unwrap_or_default();
     let album = props.AlbumTitle().map(|h| display_metadata(&h)).unwrap_or_default();
@@ -507,22 +601,25 @@ fn update_metadata(s: &Session, cache: &mut SessionCache, dirty: &AtomicBool,
     let key = format!("{source}\u{1}{title}\u{1}{artist}\u{1}{album}");
     if cache.metadata.as_ref().is_none_or(|meta| meta.key != key) {
         cache.metadata = Some(Metadata { key: key.clone(), title, artist, album, source });
-        cache.art = None;
+        let now=Instant::now();
+        cache.timeline.switch(now);
+        cache.switched=Some(now);
+        cache.cover.switch(NEXT_ART_GENERATION.fetch_add(1,Ordering::Relaxed));
         cache.art_pending = false;
         cache.tries = 0;
         cache.requested_art = None;
         cache.clock = None;
     }
-    if cache.art.is_none() && !cache.art_pending
+    if cache.cover.current.is_none() && !cache.art_pending
         && cache.requested_art.is_none_or(|t| t.elapsed() >= covers::retry(cache.tries)) {
         cache.tries = cache.tries.saturating_add(1);
         cache.requested_art = Some(Instant::now());
-        cache.art_pending = art_tx.send((key, props)).is_ok();
+        cache.art_pending = art_tx.send((cache.cover.generation,key, props)).is_ok();
     }
 }
 
 fn read(s: &Session, cache: &mut SessionCache, dirty: &AtomicBool,
-        art_tx: &Sender<(String, Properties)>, resync: &mut bool,
+        art_tx: &Sender<ArtRequest>, resync: &mut bool,
         power_resumed: &mut bool) -> Option<(Snapshot,Status,Instant)> {
     update_metadata(s, cache, dirty, art_tx);
     let meta = cache.metadata.as_ref()?;
@@ -539,7 +636,6 @@ fn read(s: &Session, cache: &mut SessionCache, dirty: &AtomicBool,
     let start = timeline.as_ref().and_then(|t| t.StartTime().ok()).map(ms).unwrap_or(0);
     let dur = (timeline.as_ref().and_then(|t| t.EndTime().ok()).map(ms).unwrap_or(0) - start).max(0);
     let raw = timeline.as_ref().and_then(|t| t.Position().ok()).map(|p| ms(p) - start);
-    if raw.is_none() && cache.clock.is_some() { return None; }
     let stamp = timeline.as_ref().and_then(|t| t.LastUpdatedTime().ok()).map(|t| t.UniversalTime);
     let at = Instant::now();
     let wall = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| (d.as_nanos() / 100) as i64).unwrap_or(0) + EPOCH_DIFF_TICKS;
@@ -554,13 +650,31 @@ fn read(s: &Session, cache: &mut SessionCache, dirty: &AtomicBool,
             previous = None;
         }
     }
-    let clock = synchronize(previous.as_ref(), raw.unwrap_or(0), stamp, age, playing, rate, at);
-    let pos = clock.position(at);
-    let pos = if dur > 0 { pos.min(dur) } else { pos };
-    if raw.is_some() { cache.clock = Some(clock); }
+    if raw.is_some() && dirty.load(Ordering::Acquire) {return None;}
+    let changing=cache.timeline.changing();
+    let handoff=cache.timeline.retiring();
+    if let Some(raw)=raw {
+        if cache.timeline.accept(Sample{raw,stamp,duration:dur},at){
+            cache.start=start;
+            // Some sessions send a new timeline before (or instead of) their metadata
+            // event. Probe the identity at this discontinuity, not 900 ms later.
+            if cache.timeline.reset_seen_at(at) {dirty.store(true,Ordering::Release);}
+            // Do not add the retired track's timestamp age to a new position.
+            cache.clock=Some(synchronize(previous.as_ref(),raw,stamp,if changing && handoff{0}else{age},playing,rate,at));
+        }
+    }
+    // A missing/stale position must not keep an old running clock alive after Pause.
+    if let Some(old)=cache.clock.filter(|old|old.playing!=playing || old.rate!=rate) {
+        cache.clock=Some(synchronize(Some(&old),old.raw,old.stamp,0,playing,rate,at));
+    }
+    let dur=cache.timeline.last.map_or(0,|s|s.duration);
+    let pos=cache.clock.map_or(0,|clock|clock.position(at));
+    let pos=if dur>0 {pos.min(dur)} else {pos};
+    let timeline_pending=cache.timeline.changing() && cache.switched.is_some_and(|t|t.elapsed()<Duration::from_secs(2))
+        && info.Controls().and_then(|c|c.IsPlaybackPositionEnabled()).unwrap_or(false);
     Some((Snapshot { has_session: true, playing, card_play: None, shuffle: info.IsShuffleActive().and_then(|v| v.Value()).ok(), shuffle_smart: false, shuffle_session: 0, title: meta.title.clone(), artist: meta.artist.clone(),
         album: meta.album.clone(), source: meta.source.clone(), pos_ms: pos, dur_ms: dur,
-        captured_at: Some(at), rate, art: cache.art.clone() },status,status_sampled_at))
+        captured_at: cache.clock.map(|_|at), timeline_pending, position_unknown:cache.clock.is_none(), rate, art: cache.cover.shown(), cover_pending:cache.cover.pending() },status,status_sampled_at))
 }
 
 fn bounded<T: windows_core::RuntimeType + 'static>(op: windows_future::IAsyncOperation<T>) -> Option<T> {
@@ -574,6 +688,18 @@ fn bounded<T: windows_core::RuntimeType + 'static>(op: windows_future::IAsyncOpe
             _ => { let _ = op.Cancel(); return None; }
         }
     }
+}
+
+// WinRT's projected property maps both a successful null and a failed getter into Err.
+// Preserve the HRESULT distinction: an IPC/decode error must not erase the retained cover.
+fn read_thumbnail(props:&Properties)->CoverRead {
+    use windows_core::Interface;
+    let mut raw=std::ptr::null_mut();
+    let result=unsafe{(Interface::vtable(props).Thumbnail)(Interface::as_raw(props), &mut raw)};
+    if result.is_err(){return CoverRead::Failed;}
+    if raw.is_null(){return CoverRead::Absent;}
+    let stream=unsafe{windows::Storage::Streams::IRandomAccessStreamReference::from_raw(raw)};
+    load_art(stream).map_or(CoverRead::Failed,|art|CoverRead::Ready(Arc::new(art)))
 }
 
 fn load_art(r: windows::Storage::Streams::IRandomAccessStreamReference) -> Option<Art> {

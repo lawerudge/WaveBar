@@ -128,7 +128,7 @@ mod tests{
                     // using the view's Chinese face rather than the test OS language.
                     for scale in [0.65f32,0.70,1.0,1.25,1.50,2.] {
                         let px=|n:i32|(n as f32*scale).round() as i32;
-                        let f=make_font(px(12).max(8)*MASK_SCALE,400,if ui==6{"Microsoft YaHei UI"}else{text_fonts::face(22)});
+                        let f=make_font(px(12).max(8)*MASK_SCALE,400,if ui==6{"Microsoft YaHei UI"}else{text_fonts::fixed_face(22)});
                         let old=SelectObject(frame.dc,HGDIOBJ(f.0));let mut wide:Vec<_>=text.encode_utf16().collect();
                         let mut rc=RECT{right:px(COLUMN)*MASK_SCALE,..RECT::default()};
                         DrawTextW(frame.dc,&mut wide,&mut rc,DT_WORDBREAK|DT_NOPREFIX|DT_CALCRECT);

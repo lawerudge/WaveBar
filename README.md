@@ -10,7 +10,9 @@
 
 <p align="center"><strong>Synced lyrics, translations and playback controls on the Windows taskbar.</strong></p>
 
-<p align="center"><strong><a href="https://github.com/lawerudge/WaveBar/releases/download/v1.1.0/WaveBar-1.1-Portable.zip">Download WaveBar 1.1 for Windows (portable)</a></strong></p>
+**WaveBar 1.2 · Latest stable release**
+
+<p align="center"><strong><a href="https://github.com/lawerudge/WaveBar/releases/download/v1.2.0/WaveBar-1.2-Portable.zip">Download WaveBar 1.2 for Windows (portable)</a></strong></p>
 
 <p align="center">
   <a href="https://github.com/lawerudge/WaveBar/releases">All releases</a> · <a href="#wavebar-start">Quick start</a> · <a href="https://github.com/lawerudge/WaveBar/issues">Report a problem</a>
@@ -18,11 +20,20 @@
 
 **Windows 10 / 11 x64** · Horizontal taskbar · Portable ZIP · Free to use · [GPL-3.0-or-later](./LICENSE)
 
+## What’s new in WaveBar 1.2
+
+- More responsive playback progress with stale positions discarded when tracks change.
+- Smooth album-art changes, centered playback controls and aligned Sync and translation buttons.
+- Auto, 60, 144, 240 and 360 FPS options, more natural particles, and steadier karaoke highlighting.
+- Better fullscreen detection, shuffle synchronization, browser-session handling and imported-font memory use.
+
+1.1 users can check for the signed 1.2 update from the version card in WaveBar.
+
 ## See WaveBar in action
 
 <img src="./docs/assets/readme/guided-preview.webp" width="100%" alt="WaveBar player card above synced taskbar lyrics">
 
-<sub>Fictional tracks, original artwork. An 18-second silent, looping preview.</sub>
+<sub>Fictional tracks, original artwork. A 20-second silent, looping preview.</sub>
 
 [Watch the silent MP4](./docs/assets/readme/guided-preview.mp4)
 
@@ -61,13 +72,13 @@ Browser players need the WaveBar Music extension. Depending on your player, you 
 
 ## Get started
 
-1. [Download the portable ZIP](https://github.com/lawerudge/WaveBar/releases/download/v1.1.0/WaveBar-1.1-Portable.zip).
+1. [Download the portable ZIP](https://github.com/lawerudge/WaveBar/releases/download/v1.2.0/WaveBar-1.2-Portable.zip).
 2. Extract **all files** to a new folder. If WaveBar is already running, let its downloads finish and close it first.
 3. Open `WaveBar.exe`, play music in a compatible player and use the WaveBar icon in the system tray to open settings.
 
 No installer is needed. Windows may show an unsigned publisher warning; download only from the official release and keep Windows protection enabled. [Download verification and detailed guide](./docs/installation.md).
 
-**Updates.** WaveBar checks for updates automatically at startup. Click the version number above Feedback to check manually. A new stable version is installed only after signature verification and your confirmation. Upgrading from 1.0? Download and extract the complete 1.1 ZIP into a new folder.
+**Updates.** WaveBar checks for updates automatically at startup. Click the version number above Feedback to check manually. A new stable version is installed only after signature verification and your confirmation. Upgrading from 1.0? Download and extract the complete 1.2 ZIP into a new folder.
 
 ## Common questions
 
@@ -102,7 +113,7 @@ OBS starts without lyrics until you acknowledge its warning for the current enab
 <details>
 <summary>How do I update or remove WaveBar?</summary>
 
-Verified official 1.1 installations support in-place updates; local models and personal files are kept. If you move from 1.0, your old folder remains; reconnect the browser and autostart if the path changed. To uninstall, close WaveBar and run `Uninstall.exe` from its folder. Models and shared personal settings are kept by default; some settings and caches live outside the app folder. [Detailed guide](./docs/installation.md).
+Verified official installations from 1.1 onward support in-place updates; local models and personal files are kept. If you move from 1.0, your old folder remains; reconnect the browser and autostart if the path changed. To uninstall, close WaveBar and run `Uninstall.exe` from its folder. Models and shared personal settings are kept by default; some settings and caches live outside the app folder. [Detailed guide](./docs/installation.md).
 
 </details>
 
@@ -110,6 +121,6 @@ Verified official 1.1 installations support in-place updates; local models and p
 
 [Build from source](./BUILD.md) · [Changelog](./CHANGELOG.md) · [Licence](./LICENSE) · [Third-party notices](./legal/English/README.md)
 
-The portable ZIP includes the application, updater and removal-tool source in `Source/WaveBar-1.1-Source.zip`. The matching release also provides `WaveBar-1.1-Source.zip` and `WaveBar-1.1-Windows-Crate-Sources.zip` (67 exact Windows Cargo packages) separately with equivalent access at no charge; those source-only downloads are not needed to run WaveBar. WaveBar is distributed under GPL-3.0-or-later. The widget placement technique and parts of its design draw on [BatteryHub](https://github.com/ferloom/Wireless-Device-Battery-Monitor) by ferloom. Fonts, libraries and models have their own terms. Player marks remain the property of their respective holders, are excluded from the WaveBar source licence and identify the associated players. No affiliation, endorsement or additional permission is asserted. Access to lyrics does not itself confer rights to reproduce, translate or broadcast them. See [OBS](./docs/obs.md).
+The portable ZIP includes the application, updater and removal-tool source in `Source/WaveBar-1.2-Source.zip`. The matching release also provides `WaveBar-1.2-Source.zip` and `WaveBar-1.2-Windows-Crate-Sources.zip` (67 exact Windows Cargo packages) separately with equivalent access at no charge; those source-only downloads are not needed to run WaveBar. WaveBar is distributed under GPL-3.0-or-later. The widget placement technique and parts of its design draw on [BatteryHub](https://github.com/ferloom/Wireless-Device-Battery-Monitor) by ferloom. Fonts, libraries and models have their own terms. Player marks remain the property of their respective holders, are excluded from the WaveBar source licence and identify the associated players. No affiliation, endorsement or additional permission is asserted. Access to lyrics does not itself confer rights to reproduce, translate or broadcast them. See [OBS](./docs/obs.md).
 
 [Report a bug](https://github.com/lawerudge/WaveBar/issues) with your Windows and WaveBar versions, player and steps to reproduce. Remove personal information and private OBS links first. If WaveBar earns a spot on your taskbar, consider giving it a star.

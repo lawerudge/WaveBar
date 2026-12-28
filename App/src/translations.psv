@@ -219,8 +219,6 @@ WaveBar закрывает только очередь, которую сам о
 Частота анимаций|Animation frame rate|Liczba klatek animacji|Частота анімацій|Bildrate|动画帧率|एनिमेशन फ़्रेम दर|Fotogramas por segundo|Fréquence d’animation|معدل إطارات الحركة
 Авто · по монитору|Auto · match monitor|Auto · według monitora|Авто · за монітором|Auto · wie Bildschirm|自动 · 跟随显示器|ऑटो · मॉनिटर जैसा|Auto · según pantalla|Auto · selon l’écran|تلقائي · حسب الشاشة
 60 кадров/с|60 fps|60 kl./s|60 кадрів/с|60 Bilder/s|60 帧/秒|60 फ़्रेम/से.|60 fps|60 i/s|60 إطار/ث
-90 кадров/с|90 fps|90 kl./s|90 кадрів/с|90 Bilder/s|90 帧/秒|90 फ़्रेम/से.|90 fps|90 i/s|90 إطار/ث
-120 кадров/с|120 fps|120 kl./s|120 кадрів/с|120 Bilder/s|120 帧/秒|120 फ़्रेम/से.|120 fps|120 i/s|120 إطار/ث
 144 кадра/с|144 fps|144 kl./s|144 кадрів/с|144 Bilder/s|144 帧/秒|144 फ़्रेम/से.|144 fps|144 i/s|144 إطار/ث
 240 кадров/с|240 fps|240 kl./s|240 кадрів/с|240 Bilder/s|240 帧/秒|240 फ़्रेम/से.|240 fps|240 i/s|240 إطار/ث
 ВОССТАНОВЛЕНИЕ|RESTORE|PRZYWRACANIE|ВІДНОВЛЕННЯ|WIEDERHERSTELLEN|恢复|पुनर्स्थापना|RESTAURAR|RESTAURATION|استعادة
@@ -419,7 +417,6 @@ Windows не удалось распаковать WOFF / WOFF2.|Windows could n
 ВСЕ ПЕСНИ|ALL SONGS|WSZYSTKIE UTWORY|УСІ ПІСНІ|Alle Titel|所有歌曲|सभी गाने|TODAS LAS CANCIONES|TOUS LES TITRES|كل الأغاني
 ИТОГОВЫЙ СДВИГ|TOTAL OFFSET|ŁĄCZNE PRZESUNIĘCIE|ЗАГАЛЬНИЙ ЗСУВ|GESAMTVERSATZ|总偏移|कुल समय अंतर|DESFASE TOTAL|DÉCALAGE TOTAL|الإزاحة الكلية
 Сверка обновляет позицию плеера без паузы и сохраняет ваши поправки.|Resync updates playback time without pausing or changing your offsets.|Synchronizacja odświeża pozycję bez pauzy i zachowuje korekty.|Звірка оновлює позицію без паузи та зберігає ваші поправки.|Der Abgleich aktualisiert die Position ohne Pause. Ihre Korrekturen bleiben erhalten.|校准播放位置不会暂停音乐或改变偏移设置。|मिलान से प्लेयर का समय अपडेट होता है। गाना चलता रहता है और सुधार बने रहते हैं।|La sincronización actualiza la posición sin pausar ni cambiar tus ajustes.|Le recalage actualise la position sans pause et conserve les décalages.|تُحدَّث وضعية التشغيل دون توقف مع الاحتفاظ بالإزاحات.
-30 кадров/с · экономия|30 fps · power saver|30 kl./s · oszczędzanie energii|30 кадрів/с · економія|30 Bilder/s · Energiesparen|30 帧/秒 · 节能|30 फ़्रेम/से. · ऊर्जा बचत|30 fps · ahorro|30 i/s · économie|30 إطارًا/ث · توفير الطاقة
 Нет локального текста|No local lyrics|Brak lokalnego tekstu|Немає локального тексту|Kein lokaler Songtext|无本地歌词|स्थानीय बोल नहीं हैं|Sin letra local|Aucune parole locale|لا توجد كلمات محلية
 Текста нет|No lyrics|Brak tekstu|Тексту немає|Kein Songtext|暂无歌词|बोल नहीं मिले|Sin letra|Sans paroles|لا توجد كلمات
 Сетевой поиск отключён в разделе «Слова». Очередь доступна для показа следующей песни.|Online search is off in Lyrics. The queue can still show the next song.|Wyszukiwanie online jest wyłączone. Kolejka może pokazać następny utwór.|Онлайн-пошук вимкнено. Черга може показувати наступну пісню.|Online-Suche ist deaktiviert. Die Liste kann den nächsten Titel anzeigen.|歌词在线搜索已关闭。队列仍可显示下一首。|ऑनलाइन खोज बंद है। कतार अगला गाना दिखा सकती है।|La búsqueda en línea está desactivada. La cola puede mostrar la próxima canción.|La recherche en ligne est désactivée. La file peut indiquer le titre suivant.|البحث عبر الشبكة معطّل. ما زال بوسع القائمة عرض الأغنية التالية.

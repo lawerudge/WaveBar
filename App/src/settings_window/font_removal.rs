@@ -11,7 +11,7 @@ pub(super) fn from_item(data:isize)->Option<u32>{
     let id=u32::try_from(data.checked_sub(1)?).ok()?;
     (0x4000_0000..0x8000_0000).contains(&id).then_some(id)
 }
-fn surviving_index(pending:Option<u32>,after:&[(u32,&str)])->Option<i32>{
+fn surviving_index<T>(pending:Option<u32>,after:&[(u32,T)])->Option<i32>{
     let id=pending?;
     after.iter().position(|e|e.0==id).and_then(|i|i.try_into().ok())
 }
@@ -90,6 +90,54 @@ mod tests{
         assert_eq!(surviving_index(Some(22),&survivors),Some(1));
         assert_eq!(surviving_index(Some(original[2].0),&survivors),None);
         assert_eq!(surviving_index(None,&survivors),None);
+    }
+
+    #[test]
+    #[ignore="Global catalog integration; requires a fresh dedicated LOCALAPPDATA and QA marker"]
+    fn imported_selection_raster_and_removal_transaction() {
+        let local=std::path::PathBuf::from(std::env::var_os("WAVEBAR_QA_FONT_LOCAL").expect("explicit fresh QA root"));
+        assert_eq!(local,std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap()));
+        assert_eq!(std::fs::read_to_string(local.join("font-retention.qa")).unwrap(),"WaveBar font QA only");
+        let store=local.join("WaveBar").join("Fonts");
+        assert_eq!(crate::storage::root().join("Fonts"),store);
+        assert!(!store.exists(),"refusing to alter an existing font catalog");
+        let fixture=std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("res/fonts/ibmplexmono");
+        let regular=fixture.join("IBMPlexMono-Regular.ttf");let bold=fixture.join("IBMPlexMono-Bold.ttf");
+        let originals=text_fonts::catalog();
+        let id=text_fonts::import(&regular).expect("native private regular face");
+        assert!((0x40000000..0x80000000).contains(&id));
+        assert_eq!(text_fonts::import(&bold).expect("native private alternate weight"),id);
+        let before=text_fonts::catalog();
+        assert_eq!(before.iter().filter(|v|v.0==id).count(),1,"one family, two files");
+        let index=text_fonts::index(id);assert_eq!(before[index].0,id);
+        let mut settings=Settings::default();
+        assert!(Field::Font.write(&mut settings,&mut false,index as i32).is_some());
+        assert_eq!(Field::Font.value(&settings,false),index as i32);
+        assert_eq!(settings.text_font,id);
+        assert_eq!(text_fonts::face(id).as_ref(),"IBM Plex Mono");
+        let mut app=App::new();app.set=settings;app.snap.has_session=true;
+        app.snap.title="Private font 123".into();app.snap.artist="Пример / 中文".into();
+        app.render_card();
+        assert!(app.card_buf.as_ref().unwrap().px.iter().any(|&v|v!=0),"private font rendered");
+        let text=text_fonts::face(id);
+        let text_fonts::FontName::Imported(ref name)=text else{panic!("selected name must be owned")};
+        let weak=std::sync::Arc::downgrade(name);
+        let pending=Some(id);
+        text_fonts::remove(id).unwrap();
+        let after=text_fonts::catalog();
+        assert_eq!(after.as_ref(),originals.as_ref());
+        assert!(surviving_index(pending,&after).is_none());
+        assert_eq!(text_fonts::sanitize(id),0);
+        // Same immutable selection/fallback mechanism used by the remove UI.
+        app.set.text_font=text_fonts::sanitize(22);app.invalidate();app.render_card();
+        assert_ne!(app.set.text_font,id);
+        assert_eq!(text.as_ref(),"IBM Plex Mono","old snapshots remain valid");
+        assert!(weak.upgrade().is_some());
+        drop(app);drop(before);drop(text);
+        assert!(weak.upgrade().is_none(),"public consumers released retired name");
+        assert!(std::fs::read_dir(&store).unwrap().next().is_none());
+        assert_eq!(text_fonts::import(&regular).unwrap(),id,"persisted ID stable");
+        text_fonts::remove(id).unwrap();
     }
 
     #[test]

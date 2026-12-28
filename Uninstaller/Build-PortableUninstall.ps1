@@ -1,4 +1,4 @@
-# Build-time only: add the standalone uninstaller to a clean portable 1.1 staging package.
+# Build-time only: add the standalone uninstaller to a clean portable 1.2 staging package.
 # Supply exact RELEASE-owned relative paths (one per line). Never enumerate user content into receipts.
 param([Parameter(Mandatory=$true)][string]$PackageRoot,[Parameter(Mandatory=$true)][string]$ReleaseList)
 $ErrorActionPreference='Stop'
@@ -14,7 +14,7 @@ $publicKey=Join-Path $scriptRoot '..\App\src\updater_release\public64.bin'
 $spec=Join-Path $scriptRoot '..\Updater\Spec.cs'
 if((Get-Item -LiteralPath $publicKey).Length -ne 64 -or (Get-FileHash -LiteralPath $publicKey -Algorithm SHA256).Hash -ne '48617bb0cc09d52bf037ceb4049b2c152d6645233039607a9d312e3d4c910b33'){throw 'Not the configured WaveBar update public key'}
 $main=Get-Item -LiteralPath (Join-Path $root 'WaveBar.exe')
-if($main.VersionInfo.ProductName -ne 'WaveBar 1.1'){throw 'Not a clean 1.1 release stage'}
+if($main.VersionInfo.ProductName -ne 'WaveBar 1.2'){throw 'Not a clean 1.2 release stage'}
 if(Test-Path -LiteralPath (Join-Path $root 'Uninstall.exe')){throw 'Stage already finalized'}
 foreach($n in @('Support','ReleaseFiles.txt','Setup.exe')){if(Test-Path -LiteralPath (Join-Path $root $n)){throw 'Not a clean portable-only stage'}}
 $owned=@(Get-Content -LiteralPath $ReleaseList -Encoding UTF8)

@@ -1,4 +1,4 @@
-﻿WaveBar 1.1 — Rust libraries
+﻿WaveBar 1.2 — Rust libraries
 
 Libraries and build tools for Windows x64.
 Licenses are provided in their original wording. Identical texts appear once.

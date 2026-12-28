@@ -1,5 +1,5 @@
 //! Stable font identifiers and process-private, embedded fonts.
-use std::sync::OnceLock;
+use std::sync::{Arc,OnceLock};
 use windows::Win32::Graphics::Gdi::AddFontMemResourceEx;
 pub(crate) mod mixed;
 
@@ -100,6 +100,25 @@ fn standard() -> &'static [(u32, &'static str)] {
     })
 }
 
+/// Lifetime-safe, immutable display name or font face. Embedded/system names
+/// remain allocation-free. Private imports are owned only by current consumers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FontName {
+    Static(&'static str),
+    Imported(Arc<str>),
+}
+impl AsRef<str> for FontName {
+    fn as_ref(&self)->&str {
+        match self {Self::Static(s)=>s,Self::Imported(s)=>s.as_ref()}
+    }
+}
+impl std::fmt::Display for FontName {
+    fn fmt(&self,f:&mut std::fmt::Formatter<'_>)->std::fmt::Result {
+        f.write_str(self.as_ref())
+    }
+}
+pub type Catalog = Arc<[(u32,FontName)]>;
+
 mod private;
 pub use private::{catalog,import,remove,removal_names};
 
@@ -121,14 +140,20 @@ pub fn weight(style: u32, title: bool) -> i32 {
     if style == 2 || (style == 1 && title) { 700 } else { 500 }
 }
 
-pub fn face(id: u32) -> &'static str {
+/// A face in the built-in catalog. Only fixed program/UI names use this
+/// static-only path; private family names must be held by FontName.
+pub fn fixed_face(id:u32)->&'static str {
     if let Some(font)=BUNDLED.iter().find(|font|font.id==id) {
-        return if catalog().iter().any(|entry|entry.0==id) {font.face} else {crate::text_face()};
+        return if standard().iter().any(|entry|entry.0==id) {font.face} else {crate::text_face()};
     }
-    match catalog().iter().find(|entry| entry.0 == id) {
-        Some((id, name)) if *id != 0 => name,
-        _ => crate::text_face(),
-    }
+    standard().iter().find(|entry|entry.0==id && id!=0)
+        .map_or_else(crate::text_face,|entry|entry.1)
+}
+
+pub fn face(id: u32) -> FontName {
+    if id<0x40000000 {return FontName::Static(fixed_face(id));}
+    catalog().iter().find(|entry|entry.0==id).map(|entry|entry.1.clone())
+        .unwrap_or_else(||FontName::Static(crate::text_face()))
 }
 
 /// Copyright and full license texts are embedded in the EXE as well as the source archive.
@@ -154,12 +179,13 @@ mod tests {
     fn unavailable_fonts_fall_back_and_available_identifiers_are_stable() {
         assert_eq!(catalog()[0].0, 0);
         assert_eq!(sanitize(u32::MAX), 0);
-        assert_eq!(face(u32::MAX), crate::text_face());
-        for (position, &(id, name)) in catalog().iter().enumerate() {
+        assert_eq!(face(u32::MAX).as_ref(), crate::text_face());
+        for (position, (id, name)) in catalog().iter().enumerate() {
+            let id=*id;
             assert_eq!(sanitize(id), id);
             assert_eq!(index(id), position);
-            if id != 0 { assert!(crate::face_exists(face(id))); }
-            if id>0&&id<20 { assert_eq!(face(id),name); }
+            if id != 0 { assert!(crate::face_exists(face(id).as_ref())); }
+            if id>0&&id<20 { assert_eq!(face(id).as_ref(),name.as_ref()); }
         }
     }
 
@@ -170,7 +196,7 @@ mod tests {
         let text:Vec<u16>="Съешь ещё этих мягких французских булок, да выпей чаю. Ёжик — Midnight City".encode_utf16().collect();
         for font in BUNDLED {
             assert!(catalog().iter().any(|entry|entry.0==font.id),"{} did not resolve",font.face);
-            assert_eq!(face(font.id),font.face);
+            assert_eq!(face(font.id).as_ref(),font.face);
             let mut masks=Vec::new();
             for weight in [500,700] { unsafe {
                 let f=crate::make_font(18,weight,font.face);let dc=CreateCompatibleDC(None);
@@ -222,11 +248,11 @@ mod tests {
             (33,"Cuprum","Cuprum · узкий","Cuprum · narrow"),
             (34,"IBM Plex Mono","IBM Plex Mono · моноширинный","IBM Plex Mono · monospace"),
         ] {
-            let (persisted,label) = entries[index(id)];
-            assert_eq!(persisted,id);
-            assert_eq!(face(persisted),name);
-            assert_eq!(crate::loc::local(2,label),ru);
-            assert_eq!(crate::loc::local(1,label),en);
+            let (persisted,label) = &entries[index(id)];
+            assert_eq!(*persisted,id);
+            assert_eq!(face(*persisted).as_ref(),name);
+            assert_eq!(crate::loc::local(2,label.as_ref()),ru);
+            assert_eq!(crate::loc::local(1,label.as_ref()),en);
             for weight in [500,700] {
                 let font = crate::make_font(18,weight,name);
                 if weight == 500 { widths.push(crate::text_width(font,"Вечером над рекой загораются огни")); }
@@ -243,8 +269,9 @@ mod tests {
     #[test]
     fn small_font_masks_have_smooth_gray_edges() {
         use windows::Win32::Graphics::Gdi::*;
-        for &(id, name) in catalog().iter() {
-            let font = crate::make_font(12, weight(2, true), face(id));
+        for (id, name) in catalog().iter() {
+            let id=*id;
+            let font = crate::make_font(12, weight(2, true), face(id).as_ref());
             let mask = crate::cover(font, "Эти буквы · Curves 123", 320, 24,
                 DT_LEFT | DT_VCENTER | DT_SINGLELINE);
             crate::del_font(font);
@@ -278,7 +305,7 @@ mod mixed_script_regressions {
         let h=48;
         let w=500;
         for id in [0,22,32,33,34] {
-            let f=crate::make_font(22,500,face(id));
+            let f=crate::make_font(22,500,face(id).as_ref());
             for (index,line) in ["HELLO", "HELLO 日本語", "HELLO 日本語 Привет", "HELLO 日本語 中文 한국어", "HELLO 日本語 中文 한국어 😀"].into_iter().enumerate() {
                 let pixels=crate::lyric_layout::centered(f,line,w,h,flags,true);
                 let mut out=format!("P6\n{w} {h}\n255\n").into_bytes();
@@ -302,7 +329,7 @@ mod mixed_script_regressions {
         let supported=pairs.map(|(a,b)|crate::cover(system,a,500,60,flags)!=crate::cover(system,b,500,60,flags));
         crate::del_font(system);
         for id in [0,22,32,33,34]{
-            let f=crate::make_font(22,500,face(id));
+            let f=crate::make_font(22,500,face(id).as_ref());
             for ((a,b),available) in pairs.into_iter().zip(supported){
                 if available {
                     let one=crate::cover(f,a,500,60,flags);
@@ -315,7 +342,7 @@ mod mixed_script_regressions {
     }
     #[test]
     fn mixed_narrow_ellipsis_uses_the_same_shaped_prefix() {
-        let f=crate::make_font(22,500,face(22));
+        let f=crate::make_font(22,500,face(22).as_ref());
         let flags=DT_LEFT|DT_VCENTER|DT_SINGLELINE;
         let full="HELLO 日本語 中文 한국어";
         let expected="HELLO 日本語…";
@@ -332,7 +359,7 @@ mod mixed_script_regressions {
         let mut failures=Vec::new();
         for id in [0,22,32,33,34] {
             for factor in [1,2] {
-                let font=crate::make_font(22*factor,500,face(id));
+                let font=crate::make_font(22*factor,500,face(id).as_ref());
                 let h=48*factor;
                 let prefix="HELLO";
                 let plain_w=crate::mask_text_width(font,prefix)+1;

@@ -1,6 +1,9 @@
 //! Independent, time-based layers. Draw the background before the cover and text.
 use crate::{mix, over, Buf, Rgb, Settings};
 use std::f32::consts::TAU;
+#[path = "ambient_motion.rs"]
+mod field;
+pub(crate) use field::{Scene, Surface, Pointer};
 
 pub const SPEED: &[&str] = &[
     "×0,35 · медленно",
@@ -74,45 +77,6 @@ fn spot(b: &mut Buf, scale: f32, x: f32, y: f32, radius: f32, color: Rgb, opacit
     }
 }
 
-fn flake(b: &mut Buf, scale: f32, x: f32, y: f32, r: f32, angle: f32, a: f32) {
-    let white = (255, 255, 255);
-    let steps = r.ceil().clamp(2., 16.) as i32;
-    spot(b, scale, x, y, 0.86 * scale, white, a);
-    for arm in 0..6 {
-        let ang = angle + arm as f32 * TAU / 6.;
-        let (sy, sx) = ang.sin_cos();
-        for j in 1..=steps {
-            let d = j as f32 * r / steps as f32;
-            spot(
-                b,
-                scale,
-                x + sx * d,
-                y + sy * d,
-                scale * 0.55,
-                white,
-                a * 0.76,
-            );
-        }
-        if r >= 4. {
-            for sign in [-1., 1.] {
-                let (dy, dx) = (ang + sign * 0.97).sin_cos();
-                for j in 1..=(steps / 3) {
-                    let d = j as f32 * r / steps as f32;
-                    spot(
-                        b,
-                        scale,
-                        x + sx * r * 0.56 + dx * d,
-                        y + sy * r * 0.56 + dy * d,
-                        scale * 0.48,
-                        white,
-                        a * 0.7,
-                    );
-                }
-            }
-        }
-    }
-}
-
 // Small seasonal motifs move behind the type. All use the strip's soft edge mask.
 pub fn festive(b: &mut Buf, theme: u32, t: f32, s: f32) {
     if theme < 2 {
@@ -121,17 +85,19 @@ pub fn festive(b: &mut Buf, theme: u32, t: f32, s: f32) {
     let col = crate::holidays::accent(theme).unwrap_or((255, 255, 255));
     for n in 0..(b.w as f32 / (s * 68.)).round().clamp(1., 32.) as usize {
         let k = n as f32;
-        let x = (0.12 + k * 0.618).fract() * b.w as f32 + s * 4. * (k + t * 0.6).sin();
-        let y = (0.52 + 0.29 * (k * 3.68 + t * 0.76).sin()) * b.h as f32;
-        let a = 90. + 50. * (t + k * 2.).cos();
+        let (xx, yy, a) = field::seasonal_xy(n as u32, t, b.w as f32/s, b.h as f32/s);
+        let (x,y) = (xx*s,yy*s);
         match theme {
             2 => {
-                for sign in [-1., 1.] {
-                    for j in 0..5 {
-                        let d = j as f32 * s;
-                        let v = (1. - j as f32 / 5.) * a;
-                        spot(b, s, x + d * sign, y, s * 0.65, (255, 235, 167), v);
-                        spot(b, s, x, y + sign * d * 1.35, s * 0.65, (255, 245, 206), v);
+                // Approved B uses subdued tiny golden glints behind snow.
+                for (extent,opacity) in [(2.6,0.64),(1.35,0.80)] {
+                    for sign in [-1.,1.] {
+                        for i in 0..3 {
+                            let d=i as f32 * extent*s/2.;
+                            let v=(1.-i as f32/3.)*a*opacity;
+                            spot(b,s,x+d*sign,y,s*0.46,(255,235,167),v);
+                            spot(b,s,x,y+sign*d*1.18,s*0.46,(255,245,206),v);
+                        }
                     }
                 }
             }
@@ -180,132 +146,10 @@ pub fn festive(b: &mut Buf, theme: u32, t: f32, s: f32) {
     }
 }
 
-pub fn background(
-    b: &mut Buf,
-    settings: &Settings,
-    time: f32,
-    accent: Rgb,
-    light: bool,
-    scale: f32,
-) {
-    let style = crate::effects::sanitize_ambient(settings.ambient);
-    if style == 0 {
-        return;
-    }
-    let t = time * speed(settings.bg_speed);
-    let density = [0.5, 1.0, 1.75, 2.6][settings.bg_density as usize];
-    let size = scale * [0.72, 1.0, 1.45, 2.0][settings.bg_size as usize];
-    let alpha = [0.44, 0.8, 1.25, 1.8][settings.bg_brightness as usize];
-    let (a, z) = palette(settings.bg_color, accent, light);
-    let (w, h) = (b.w as f32, b.h as f32);
-    if style == 9 {
-        // Stacked ribbons, with the brightest ridge at the lower edge of each band.
-        for n in 0..(2 + settings.bg_density) {
-            let k = n as f32;
-            let col = mix(a, z, k / (1 + settings.bg_density) as f32);
-            let band = (7. * size).min(h * 0.55);
-            for x in 0..b.w {
-                let u = x as f32 / scale;
-                let wave = (u * 0.026 + t * (0.62 + 0.12 * k) + k * 1.6).sin();
-                let y = h * (0.58 + 0.24 * wave + 0.10 * (u * 0.057 - t + k).cos());
-                for yy in ((y - band * 1.7) as i32).max(0)..((y + band).ceil() as i32).min(b.h) {
-                    let d = (yy as f32 - y) / band;
-                    let fade = (1.0 - if d < 0.0 { -d / 1.7 } else { d }).max(0.);
-                    let k = edge(b, x, yy, scale);
-                    over(
-                        &mut b.px[(yy * b.w + x) as usize],
-                        col,
-                        (fade * fade * alpha * 51. * k) as u32,
-                    );
-                }
-            }
-        }
-        return;
-    }
-    let count = (w / (scale * if style == 6 { 65. } else { 21. }) * density)
-        .round()
-        .clamp(2., 112.) as u32;
-    for i in 0..count {
-        let n = i as f32;
-        let seed = (n * 0.618034 + 0.19).fract();
-        let phase = (n * 0.414214 + 0.51).fract();
-        let depth = (n * 0.754878 + 0.69).fract();
-        let color = mix(a, z, depth);
-        let r = size * (0.7 + 0.75 * depth);
-        let blink = 0.55 + 0.45 * (t * (1.3 + phase) + seed * TAU).cos();
-        let v = (t * (0.09 + 0.075 * depth) + phase).fract();
-        let fade = alpha * (v * std::f32::consts::PI).sin();
-        match style {
-            5 => {
-                let x = w * (seed + t * (0.025 + 0.032 * depth)).fract();
-                let y = h * (0.5 + 0.40 * (phase * TAU + t * 0.43).sin());
-                spot(b, scale, x, y, r, color, (45. + 72. * blink) * alpha);
-                if depth > 0.72 {
-                    spot(b, scale, x, y, 2.6 * r, color, 16. * alpha * blink);
-                }
-            }
-            6 => {
-                let p = (t * (0.29 + 0.08 * depth) + phase).fract();
-                let x = (w + 48. * size) * p;
-                let y = h * (0.1 + 0.58 * seed + 0.28 * p);
-                for j in (0..15).rev() {
-                    let k = j as f32 / 15.;
-                    spot(
-                        b,
-                        scale,
-                        x - k * 39. * size,
-                        y - k * 8. * size,
-                        r * (1. - k * 0.65),
-                        color,
-                        alpha * 95. * (1. - k).powi(2),
-                    );
-                }
-            }
-            7 => {
-                let x = w * seed + (t * 0.73 + phase * TAU).sin() * 10. * scale;
-                let y = h * (0.5 + 0.35 * (t * (0.6 + depth) + phase * TAU).cos());
-                spot(b, scale, x, y, r * 4., color, alpha * 13. * blink);
-                spot(b, scale, x, y, r * 2., color, alpha * 35. * blink);
-                spot(b, scale, x, y, r, color, alpha * 132. * blink);
-            }
-            8 => {
-                let x =
-                    w * seed + scale * ((v * TAU + n).sin() * (5. + depth * 6.) + 11. * (v - 0.5));
-                let y = h * v;
-                let opacity = fade * (100. + depth * 92.);
-                if depth < 0.52 {
-                    spot(b, scale, x, y, r * 0.9, (255, 255, 255), opacity);
-                } else {
-                    flake(
-                        b,
-                        scale,
-                        x,
-                        y,
-                        r * (2.5 + depth),
-                        phase * TAU + t * (depth - 0.77) * 2.,
-                        opacity,
-                    );
-                }
-            }
-            10 => {
-                let d = (r * 2.).round().max(1.) as i32;
-                let (x, y) = ((w * seed) as i32, (h * (1. - v)) as i32);
-                for yy in y..(y + d).min(b.h) {
-                    for xx in x..(x + d).min(b.w) {
-                        let k = edge(b, xx, yy, scale);
-                        over(
-                            &mut b.px[(yy * b.w + xx) as usize],
-                            color,
-                            (fade * 91. * k) as u32,
-                        );
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
+#[cfg(test)]
+pub fn background(b:&mut Buf,settings:&Settings,time:f32,accent:Rgb,light:bool,scale:f32){
+    Scene::default().background(b,settings,time,accent,light,scale,None);
 }
-
 // Four equal straight runs joined by quarter circles, at constant speed.
 fn square_orbit(angle: f32, r: f32, round: f32) -> (f32, f32) {
     let corner = round.min(r * 0.45);

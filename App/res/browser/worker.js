@@ -14,12 +14,22 @@ chrome.runtime.onMessage.addListener(async (data,sender)=>{
   }
   if (!port && !data.title) return;
   if (!port) {
-    port=chrome.runtime.connectNative('app.wavebar.music');
-    port.onDisconnect.addListener(()=>{void chrome.runtime.lastError;port=null});
+    const opened=chrome.runtime.connectNative('app.wavebar.music');
+    port=opened;
+    opened.onDisconnect.addListener(()=>{
+      void chrome.runtime.lastError;
+      if(port!==opened) return; // A late disconnect must not clear its successor.
+      clearTimeout(idle);idle=undefined;port=null;
+    });
   }
-  port.postMessage({host:u.hostname,custom,tab:String(sender.tab.id),title:data.title,artist:data.artist});
+  const current=port;
+  current.postMessage({host:u.hostname,custom,tab:String(sender.tab.id),title:data.title,artist:data.artist});
   clearTimeout(idle);
-  idle=setTimeout(()=>{port?.disconnect();port=null},10000);
+  const timer=setTimeout(()=>{
+    if(port!==current || idle!==timer) return;
+    idle=undefined;port=null;current.disconnect();
+  },10000);
+  idle=timer;
 });
 chrome.action.onClicked.addListener(async tab=>{
   if(!tab.url) return;

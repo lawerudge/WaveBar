@@ -10,7 +10,9 @@
 
 <p align="center"><strong>在 Windows 任务栏上看同步歌词和译文，随手控制音乐播放。</strong></p>
 
-<p align="center"><strong><a href="https://github.com/lawerudge/WaveBar/releases/download/v1.1.0/WaveBar-1.1-Portable.zip">下载 WaveBar 1.1（Windows 便携版）</a></strong></p>
+**WaveBar 1.2 · 最新稳定版**
+
+<p align="center"><strong><a href="https://github.com/lawerudge/WaveBar/releases/download/v1.2.0/WaveBar-1.2-Portable.zip">下载 WaveBar 1.2（Windows 便携版）</a></strong></p>
 
 <p align="center">
   <a href="https://github.com/lawerudge/WaveBar/releases">所有版本</a> · <a href="#wavebar-start">快速上手</a> · <a href="https://github.com/lawerudge/WaveBar/issues">反馈问题</a>
@@ -18,11 +20,20 @@
 
 **Windows 10 / 11 x64** · 水平任务栏 · 便携版 ZIP · 免费使用 · [GPL-3.0-or-later](./LICENSE)
 
+## WaveBar 1.2 更新内容
+
+- 切换歌曲时进度更加灵敏，避免旧歌曲的播放进度干扰当前歌曲。
+- 专辑封面切换更流畅，播放控制按钮保持居中，同步与翻译按钮对齐。
+- 支持自动、60、144、240 和 360 FPS；粒子效果更加自然，卡拉 OK 歌词下划线更加稳定。
+- 改进全屏窗口识别、随机播放同步、浏览器会话处理和导入字体的内存管理。
+
+1.1 用户可以点击 WaveBar 中的版本号，检查已签名的 1.2 更新。
+
 ## WaveBar 使用示例
 
 <img src="./docs/assets/readme/guided-preview.webp" width="100%" alt="WaveBar 的播放卡片与任务栏同步歌词">
 
-<sub>虚构曲目与原创封面。18 秒无声循环预览。</sub>
+<sub>虚构曲目与原创封面。20 秒无声循环预览。</sub>
 
 [观看无声 MP4](./docs/assets/readme/guided-preview.mp4)
 
@@ -61,13 +72,13 @@
 
 ## 快速上手
 
-1. [下载 WaveBar 便携版 ZIP 压缩包](https://github.com/lawerudge/WaveBar/releases/download/v1.1.0/WaveBar-1.1-Portable.zip)。
+1. [下载 WaveBar 便携版 ZIP 压缩包](https://github.com/lawerudge/WaveBar/releases/download/v1.2.0/WaveBar-1.2-Portable.zip)。
 2. 将**所有文件**解压到新文件夹。如果 WaveBar 已在运行，请等待下载完成后退出。
 3. 双击 `WaveBar.exe`，用兼容的播放器播放音乐，再点击任务栏通知区域的 WaveBar 图标打开设置。
 
 无需安装。Windows 可能提示发布者未签名；请仅从官方发行版下载，并保持 Windows 安全防护开启。[下载校验与详细指南（英文）](./docs/installation.md)。
 
-**更新。** WaveBar 启动时会自动检查更新。点击「反馈」上方的版本号即可手动检查。新稳定版只有通过签名校验并获得你的确认后才会安装。从 1.0 升级到 1.1 时，请下载完整 ZIP 并解压到新文件夹。
+**更新。** WaveBar 启动时会自动检查更新。点击「反馈」上方的版本号即可手动检查。新稳定版只有通过签名校验并获得你的确认后才会安装。从 1.0 升级到 1.2 时，请下载完整 ZIP 并解压到新文件夹。
 
 ## 常见问题
 
@@ -102,7 +113,7 @@
 <details>
 <summary>如何更新或卸载？</summary>
 
-经过验证的官方 1.1 安装支持原目录更新，保留本地模型和个人文件。从 1.0 升级时，旧文件夹不会被删除；路径发生变化时请重新连接浏览器、配置开机启动。卸载时退出 WaveBar，再运行其目录中的 `Uninstall.exe`。默认保留本地模型和共用个人设置；部分设置与缓存位于程序文件夹之外。[详细指南（英文）](./docs/installation.md)。
+从 1.1 开始，经过验证的官方安装支持原目录更新，保留本地模型和个人文件。从 1.0 升级时，旧文件夹不会被删除；路径发生变化时请重新连接浏览器、配置开机启动。卸载时退出 WaveBar，再运行其目录中的 `Uninstall.exe`。默认保留本地模型和共用个人设置；部分设置与缓存位于程序文件夹之外。[详细指南（英文）](./docs/installation.md)。
 
 </details>
 
@@ -110,6 +121,6 @@
 
 [构建说明（英文）](./BUILD.md) · [更新日志（英文）](./CHANGELOG.md) · [许可证原文](./LICENSE) · [中文许可与署名说明](./legal/Chinese/README.md)
 
-便携版中的 `Source/WaveBar-1.1-Source.zip` 包含主程序、更新工具和卸载工具的源代码。同一发行版还免费提供独立的 `WaveBar-1.1-Source.zip` 和 `WaveBar-1.1-Windows-Crate-Sources.zip`（67 个与 Windows 构建完全匹配的 Cargo 依赖包源码）；运行 WaveBar 无需另外下载这些源码包。WaveBar 源代码采用 GPL-3.0-or-later 许可证。小组件的定位方式和部分设计参考了 ferloom 的 [BatteryHub](https://github.com/ferloom/Wireless-Device-Battery-Monitor) 项目。字体、库和模型各有适用条款。播放器商标归各自权利人所有，仅用于标识相应播放器，不包含在 WaveBar 源代码许可证中。WaveBar 不声称与权利人存在隶属关系、获得其认可或额外许可。能够获取歌词并不意味着拥有复制、翻译或公开传播歌词的权利。参见 [OBS](./docs/obs.md)。
+便携版中的 `Source/WaveBar-1.2-Source.zip` 包含主程序、更新工具和卸载工具的源代码。同一发行版还免费提供独立的 `WaveBar-1.2-Source.zip` 和 `WaveBar-1.2-Windows-Crate-Sources.zip`（67 个与 Windows 构建完全匹配的 Cargo 依赖包源码）；运行 WaveBar 无需另外下载这些源码包。WaveBar 源代码采用 GPL-3.0-or-later 许可证。小组件的定位方式和部分设计参考了 ferloom 的 [BatteryHub](https://github.com/ferloom/Wireless-Device-Battery-Monitor) 项目。字体、库和模型各有适用条款。播放器商标归各自权利人所有，仅用于标识相应播放器，不包含在 WaveBar 源代码许可证中。WaveBar 不声称与权利人存在隶属关系、获得其认可或额外许可。能够获取歌词并不意味着拥有复制、翻译或公开传播歌词的权利。参见 [OBS](./docs/obs.md)。
 
 如需[反馈问题](https://github.com/lawerudge/WaveBar/issues)，请提供 Windows 和 WaveBar 的版本、播放器名称及复现步骤。提交前请移除个人信息和 OBS 专用链接。如果 WaveBar 对你有帮助，欢迎为项目点一颗星。

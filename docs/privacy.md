@@ -16,7 +16,7 @@ Settings and appearance profiles use the current user's Windows registry, under 
 - Model downloads use internet connectivity.
 - If separately authorised, the MyMemory online fallback can receive missing lyric fragments found online and language codes. Imported local files are excluded.
 
-Online providers can also receive ordinary network metadata, including IP address and client information. The receiving providers operate under their own privacy policies and terms; WaveBar does not send telemetry to its own server. The default LRCLIB User-Agent is `WaveBar/1.1 (https://github.com/lawerudge/WaveBar)`; the existing override is preserved. This is application identification, not an account or a per-user identifier. Disable the relevant online features when you want to avoid these requests.
+Online providers can also receive ordinary network metadata, including IP address and client information. The receiving providers operate under their own privacy policies and terms; WaveBar does not send telemetry to its own server. The default LRCLIB User-Agent is `WaveBar/1.2 (https://github.com/lawerudge/WaveBar)`; the existing override is preserved. This is application identification, not an account or a per-user identifier. Disable the relevant online features when you want to avoid these requests.
 
 ## Browser permissions
 

@@ -23,6 +23,8 @@ mod matching;
 mod textfx;
 mod placement;
 mod frame_clock;
+#[cfg(test)] mod qa_frame_bench;
+#[cfg(test)] mod qa_frame_policy;
 mod motion;
 mod behavior;
 mod startup;
@@ -30,6 +32,7 @@ mod settings_window;
 mod lyric_languages;
 mod appearance;
 mod ambient;
+mod cover_motion;
 mod timing;
 mod holidays;
 mod effects;
@@ -443,7 +446,8 @@ unsafe fn present(hwnd: HWND, px: &[u32], w: i32, h: i32, at: Option<POINT>, alp
         let size = SIZE { cx: w, cy: h };
         let src = POINT::default();
         let bf = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: alpha, AlphaFormat: AC_SRC_ALPHA as u8 };
-        let _ = UpdateLayeredWindow(hwnd, None, at.as_ref().map(|p| p as *const POINT), Some(&size), Some(s.dc), Some(&src), COLORREF(0), Some(&bf), ULW_ALPHA);
+        let _upload = UpdateLayeredWindow(hwnd, None, at.as_ref().map(|p| p as *const POINT), Some(&size), Some(s.dc), Some(&src), COLORREF(0), Some(&bf), ULW_ALPHA);
+        #[cfg(test)] qa_frame_bench::note_present(hwnd,_upload.is_ok());
     });
 }
 
@@ -469,10 +473,21 @@ fn taskbar_is_light() -> bool {
     reg_dword("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "SystemUsesLightTheme").is_some_and(|v| v != 0)
 }
 
+/// The settings window and tray menu share one process-lifetime loader
+/// reference. Reopening the context menu must not acquire another reference.
+fn theme_module() -> Option<windows::Win32::Foundation::HMODULE> {
+    static MODULE: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    let raw=*MODULE.get_or_init(|| unsafe {
+        LoadLibraryExW(w!("uxtheme.dll"),None,LOAD_LIBRARY_SEARCH_SYSTEM32)
+            .map(|m|m.0 as usize).unwrap_or(0)
+    });
+    (raw!=0).then_some(windows::Win32::Foundation::HMODULE(raw as *mut c_void))
+}
+
 /// uxtheme's unnamed exports 135 / 136 (what Explorer uses for dark context menus).
 fn set_menu_theme(dark: bool) {
     unsafe {
-        let Ok(m) = LoadLibraryExW(w!("uxtheme.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32) else { return };
+        let Some(m)=theme_module() else { return };
         let ord = |n: usize| GetProcAddress(m, PCSTR(n as *const u8));
         if let Some(f) = ord(135) {
             let f: unsafe extern "system" fn(i32) -> i32 = std::mem::transmute(f);
@@ -828,7 +843,7 @@ impl Settings {
             upcoming: u("UpcomingLine", d.upcoming).min(1),
             entrance_hint: b("EntranceHint", d.entrance_hint),
             sync_mode: u("LyricTimingMode", if b("EstimateLyricWords", true) { 0 } else { 1 }).min(3),
-            frame_limit: match u("FrameLimit", 0) { v @ (30 | 60 | 90 | 120 | 144 | 240 | 360) => v, _ => 0 },
+            frame_limit: frame_clock::saved_rate(u("FrameLimit", 0)),
             plate: b("Plate", d.plate) && u("StripTheme", 0) != 0,
             eq: b("Equalizer", d.eq),
             obs: b("ObsEnabled", false),
@@ -1160,6 +1175,8 @@ struct App {
     text_motion: Option<(f32, Instant)>,
     direction: i32,
     ambient_time: f32,
+    ambient_scenes: [ambient::Scene;2], // separate desktop/overlay; no cross-surface snow or cursor history
+    snow_poll: Option<Instant>,
     marq_phase: f32,
     width_tween: Option<behavior::WidthTween>,
     width_now: f32,
@@ -1170,6 +1187,7 @@ struct App {
     drag: Option<(i32, i32)>,
     pending_click: Option<(POINT,String)>,
     transition: Option<motion::Transition>,
+    transition_text_lane:Option<(i32,i32)>,
     transition_origin: (bool,bool), // fullscreen context and actual outgoing cover side
     reveal: Option<Instant>,
     lookup: Option<lyrics::Lookup>,
@@ -1177,6 +1195,7 @@ struct App {
     sync_searching: bool,
     next_teaser:Option<String>,
     lyric_cue: Option<lyrics::Cue>,
+    held_underline: Option<lyrics::Cue>, // visual only; never used for word/glow/provider timing
     isolate_word: bool,
     hint_text: String,
     hint_cover: Option<TextCover>,
@@ -1189,6 +1208,7 @@ struct App {
     strip: HWND,
     game_strip: HWND,
     game_visible: bool,
+    game_target: Option<placement::GameSurface>, // active native game client, in desktop pixels
     game_grab:Option<POINT>,
     card: HWND,
     tx: Option<Arc<Sender<Cmd>>>,
@@ -1208,6 +1228,8 @@ struct App {
     fx_active: bool,
     glyph_cover: Option<TextCover>,
     strip_art: Option<(usize, i32, media::Art)>,
+    artwork:cover_motion::Motion,
+    strip_cover_fade:cover_motion::Raster,
     marq_start: Instant,
     marq_active: bool,
     eq_active: bool,
@@ -1218,7 +1240,8 @@ struct App {
     hover_want: bool,
     card_pinned: bool,
     card_buf: Option<Buf>,
-    card_drawn: Instant,
+    // Hidden popup raster only. Never throttle the visible strip, cover or lyrics.
+    last_popup_use: Option<Instant>,
     card_dirty: bool,
     card_visible: bool,
     card_pos: POINT,
@@ -1287,9 +1310,9 @@ fn refresh_clock() {
     })) else { return };
     let controls=settings_window::animating();
     let active = rate.is_some() || controls;
-    let hz = rate.unwrap_or(60);
-    // Posted frames are handled before input; a 240 Hz clock starves the settings window's lists.
-    let hz = if controls {120} else if settings_window::is_open() { hz.min(120) } else { hz };
+    // A settings control can request its own 120 Hz clock, but cannot slow
+    // an unrelated 240/360 Hz taskbar or OBS output.
+    let hz = rate.unwrap_or(0).max(if controls {120} else {0}).max(1);
     CLOCK.with(|clock| { if let Some(clock) = clock.borrow().as_ref() { clock.set_active(active, hz); } });
 }
 
@@ -1358,6 +1381,7 @@ fn refresh_displays(main: HWND) {
                 }
             }
         }
+        placement::configure_game_focus(main,apps.iter().any(|a|a.set.game_overlay && a.set.layout.enabled));
     });
     refresh_clock();
 }
@@ -1636,6 +1660,8 @@ impl App {
             text_motion: None,
             direction: 1,
             ambient_time: 0.0,
+            ambient_scenes: std::array::from_fn(|i|ambient::Scene::seeded(i as u64)),
+            snow_poll: None,
             marq_phase: 0.0,
             width_tween: None,
             width_now: 0.0, text_lane:(0,0), legacy_left:None,
@@ -1644,10 +1670,11 @@ impl App {
             drag: None,
             pending_click: None,
             transition: None,
+            transition_text_lane:None,
             transition_origin:(false,false),
             reveal: None,
             lookup: None, subtitle:None, sync_searching:false,
-            lyric_cue: None, isolate_word:false, next_teaser:None,
+            lyric_cue: None, held_underline:None, isolate_word:false, next_teaser:None,
             hint_text:String::new(), hint_cover:None, hint_at:0,
             demo_level: None,
             geometry: None,
@@ -1657,6 +1684,7 @@ impl App {
             strip: HWND::default(),
             game_strip: HWND::default(),
             game_visible: false,
+            game_target: None,
             game_grab:None,
             card: HWND::default(),
             tx: None,
@@ -1674,6 +1702,7 @@ impl App {
             fx_active: false,
             glyph_cover: None,
             strip_art: None,
+            artwork:Default::default(),strip_cover_fade:Default::default(),
             marq_start: now,
             marq_active: false,
             eq_active: false,
@@ -1683,7 +1712,7 @@ impl App {
             hover_want: false,
             card_pinned: false,
             card_buf: None,
-            card_drawn: now,
+            last_popup_use: Some(Instant::now()),
             card_dirty: true,
             card_visible: false,
             card_pos: POINT::default(),
@@ -1713,7 +1742,7 @@ impl App {
     fn pos_ms(&self) -> i64 {
         if let Some(position) = self.preview_position_ms { return position; }
         let mut p = self.snap.pos_ms;
-        if self.snap.playing {
+        if self.snap.playing && !self.snap.position_unknown {
             p = p.saturating_add(media::advance(self.snap_at.elapsed(), self.snap.rate));
         }
         if self.snap.dur_ms > 0 { p.clamp(0, self.snap.dur_ms) } else { p.max(0) }
@@ -1749,7 +1778,10 @@ impl App {
         let changed = snap.title != self.snap.title || snap.artist != self.snap.artist || snap.source != self.snap.source;
         let previously = self.snap.has_session;
         let appears = (!previously || !self.visible_wanted()) && snap.has_session;
+        let previous_art_progress=self.artwork.paint_progress();
         let old = if previously && (changed || !snap.has_session) { Some(self.render_strip()) } else { None };
+        // Rendering a candidate outgoing strip is not presenting it to the user.
+        self.artwork.restore_progress(previous_art_progress);
         if changed || snap.dur_ms!=self.snap.dur_ms || snap.has_session!=self.snap.has_session {
             let key=timing::key(&snap);
             if key!=self.set.song_key {
@@ -1757,13 +1789,15 @@ impl App {
                 self.set.song_offset=key.map(timing::load).unwrap_or_default();
             }
         }
+        let previous_lane=self.text_lane;
+        let cover_changed=self.artwork.update(&self.snap,&snap,Instant::now());
         let same_art=match (&snap.art,&self.snap.art) {
             (Some(a),Some(b))=>Arc::ptr_eq(a,b),
             (None,None)=>true,
             _=>false,
         };
         let same_content=!changed && previously==snap.has_session && self.snap.playing==snap.playing &&
-            self.snap.album==snap.album && self.snap.dur_ms==snap.dur_ms && same_art;
+            self.snap.album==snap.album && self.snap.dur_ms==snap.dur_ms && same_art && !cover_changed && self.snap.cover_pending==snap.cover_pending;
         if (changed || self.snap.album != snap.album || self.snap.dur_ms != snap.dur_ms
             || self.snap.has_session != snap.has_session)
             && lyrics::Track::from_snapshot(&self.snap) != lyrics::Track::from_snapshot(&snap)
@@ -1786,7 +1820,9 @@ impl App {
         // Session/album identity can change without changing title, artist or source.
         let replaced_shuffle_route = self.card_pressed==Some(Hit::Shuffle)
             && (self.snap.shuffle_session!=snap.shuffle_session || self.snap.album!=snap.album);
-        if changed || !snap.has_session || (self.snap.dur_ms>0 && snap.dur_ms<=0) || replaced_shuffle_route {
+        let replaced_seek_route=self.card_slider.is_some_and(|drag|drag.hit==Hit::Seek)
+            && (self.snap.shuffle_session!=snap.shuffle_session || self.snap.album!=snap.album);
+        if changed || !snap.has_session || (self.snap.dur_ms>0 && snap.dur_ms<=0 && !snap.timeline_pending) || replaced_shuffle_route || replaced_seek_route {
             self.stop_card_input();
         }
         if self.snap.shuffle!=snap.shuffle || self.snap.shuffle_smart!=snap.shuffle_smart {self.card_dirty=true;}
@@ -1817,6 +1853,7 @@ impl App {
             }
         } else if self.snap.has_session {
             if let Some(from) = old {
+                self.transition_text_lane=self.set.cover.then_some(previous_lane);
                 self.transition_origin=(self.game_visible,self.cover_on_right_for_strip(self.game_visible,from.w.min(self.strip_limit()),from.h));
                 self.transition = Some(motion::Transition { from, start: Instant::now(), duration: self.set.duration as f32 / 1000.0,
                     style: self.set.change, direction: self.direction });
@@ -1998,6 +2035,11 @@ impl App {
             self.marq_start = Instant::now();
         }
         if let Some(word)=visible_word {self.text=word;}
+        // Calculated once when the displayed cue changes, not on every animation frame.
+        self.held_underline=match (&self.lookup,self.lyric_cue) {
+            (Some(lyrics::Lookup::Synced(l)),Some(c)) if !isolate => l.finished_karaoke_cue(&self.text,c,pos,self.snap.dur_ms,self.set.lyric_timing()),
+            _=>None,
+        };
     }
 
     // ---- strip ----
@@ -2092,7 +2134,7 @@ impl App {
                 let mut segs: Vec<TextSeg> = Vec::new();
                 for (line, text) in parts {
                     let weight = text_fonts::weight(self.set.text_weight, line == 0 && self.lyric_cue.is_none());
-                    let font = make_font(px, weight, text_fonts::face(self.set.text_font));
+                    let font = make_font(px, weight, text_fonts::face(self.set.text_font).as_ref());
                     let w = (mask_text_width(font, &text) + 1).clamp(1, 16384);
                     let a = lyric_layout::centered(font, &text, w, h, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOCLIP,self.lyric_cue.is_some());
                     let wide: Vec<u16> = text.encode_utf16().collect();
@@ -2121,7 +2163,7 @@ impl App {
         }
         if !self.set.cover {
             self.glyph_cover = None;
-            self.strip_art = None;
+            self.strip_art = None; self.strip_cover_fade.clear();
             return;
         }
         let bx = self.box_size();
@@ -2140,7 +2182,7 @@ impl App {
             if self.strip_art.as_ref().map(|(i, sd, _)| *i != id || *sd != side).unwrap_or(true) {
                 self.strip_art = Some((id, side, downscale(&art, side.max(4))));
             }
-        }
+        }else{self.strip_art=None;}
     }
 
     fn ring_inset(&self) -> i32 {
@@ -2186,7 +2228,7 @@ impl App {
             let key=format!("{}|{}|{}|{}|{}|{}|{}|{}|{}",self.hint_text,h,available,self.set.text_font,self.set.max_w,self.set.auto_width,overhead,self.set.text_size,self.set.text_weight);
             if self.hint_cover.as_ref().is_none_or(|tc|tc.key!=key) {
                 let px=self.strip_font_px();
-                let font=make_font(px,text_fonts::weight(self.set.text_weight,false),text_fonts::face(self.set.text_font));
+                let font=make_font(px,text_fonts::weight(self.set.text_weight,false),text_fonts::face(self.set.text_font).as_ref());
                 let measured=mask_text_width(font,&self.hint_text)+3;
                 let width=behavior::text_space(measured,self.px(self.set.max_w as f32),self.set.auto_width,available-overhead);
                 let height=h;
@@ -2250,7 +2292,15 @@ impl App {
         let theme=holidays::active(self.set.holiday);
         let accent=holidays::accent(theme).unwrap_or(accent);
         let style=holidays::style(theme,self.set);
-        ambient::background(&mut b, &style, self.ambient_time, accent, self.light, s);
+        let art_frame=if self.set.cover && !idle {self.artwork.drawn(self.snap.art.as_ref(),Instant::now())}else{None};
+        let snow_surface=if theme==2 && !idle && self.set.cover && (self.strip_art.is_some() || art_frame.as_ref().is_some_and(|f|f.has_art())) {
+            let inset=self.art_inset();
+            let side=bx-2*inset;
+            let radius=[5.0*s,1.5*s,side as f32/2.0][self.set.cover_shape as usize];
+            ambient::Surface::new(ix+inset,iy+inset,side,radius,s)
+        } else {None};
+        let scene=usize::from(game);
+        self.ambient_scenes[scene].background(&mut b,&style,self.ambient_time,accent,self.light,s,snow_surface);
         ambient::festive(&mut b, theme, self.ambient_time, s);
         if self.set.cover && self.set.ring {
             let thick = self.px(2.0).max(2) as f32;
@@ -2263,17 +2313,20 @@ impl App {
         if self.set.cover {
         let inset = self.art_inset();
         let side = bx - 2 * inset;
-        match (&self.strip_art, self.set.cover && !idle) {
-            (Some((_, _, art)), true) => {
-                let radius = [5.0 * s, 1.5 * s, side as f32 / 2.0][self.set.cover_shape as usize];
-                b.art(art, ix+inset, iy+inset, side, radius);
-            }
-            _ => {
-                let g = self.glyph_cover.as_ref().unwrap();
-                b.text(&g.a, g.w, g.h, ix, iy, col, 255);
+        let radius = [5.0 * s, 1.5 * s, side as f32 / 2.0][self.set.cover_shape as usize];
+        if let Some(frame)=art_frame.as_ref(){
+            let g=self.glyph_cover.as_ref().unwrap();
+            let layout=cover_motion::Layout{box_size:bx,inset,radius:radius.to_bits(),note_size:if self.set.ring {13}else{16},note:col,tile:false,filtered:true};
+            self.strip_cover_fade.paint(frame,layout,&mut b,ix,iy,|base|base.text(&g.a,g.w,g.h,0,0,col,255));
+        }else{
+            self.strip_cover_fade.clear();
+            match (&self.strip_art,!idle) {
+                (Some((_,_,art)),true)=>b.art(art,ix+inset,iy+inset,side,radius),
+                _=>{let g=self.glyph_cover.as_ref().unwrap();b.text(&g.a,g.w,g.h,ix,iy,col,255);}
             }
         }
         ambient::cover(&mut b, &self.set, self.ambient_time, accent, s, ix, iy, bx);
+        if snow_surface.is_some(){self.ambient_scenes[scene].snow_on_cover(&mut b,s);}
         }
 
         // The four quiet dots retain the same footprint during pauses and silence.
@@ -2318,7 +2371,10 @@ impl App {
             let src: &[u8] = fx_row.as_deref().unwrap_or(&tc.a);
             let tx0 = text_origin;
             let fade = self.px(10.0).max(1);
-            let word = self.lyric_cue.filter(|_|!plain_fallback).and_then(|cue| cue.word).and_then(|(start, end)| {
+            let karaoke=self.set.lyric_style==3 && !self.set.single_word && !flow && self.set.expression!=0;
+            let held=if karaoke {self.held_underline.filter(|tail|self.lyric_cue.is_some_and(|cue|cue.start==tail.start && cue.word.is_none()))} else {None};
+            let visual_cue=held.or(self.lyric_cue);
+            let word = visual_cue.filter(|_|!plain_fallback).and_then(|cue| cue.word).and_then(|(start, end)| {
                 word_effect::Word::from_glyphs(self.segs.first()?, &tc.columns, start, end)
             });
             let lyric_colors = self.lyric_cue.map(|cue| {
@@ -2336,7 +2392,7 @@ impl App {
                     colors
                 }
             });
-            let effect = self.lyric_cue.zip(lyric_colors).filter(|_| self.live_word() && !plain_fallback).map(|(cue, colors)| {
+            let effect = visual_cue.zip(lyric_colors).filter(|_| (self.live_word() || held.is_some()) && !plain_fallback).map(|(cue, colors)| {
                 let strength = self.demo_level.unwrap_or_else(|| DYNAMICS.with(|d| d.borrow().value()));
                 word_effect::Accent::new(cue, lyric_pos, h, colors, self.set.expression, self.set.lyric_style, strength)
             });
@@ -2384,7 +2440,7 @@ impl App {
                         text_buf.fill_rr(tx0 + cut + (1 + 2*i)*dot, h/2 + h/9, dot, dot, dot as f32/2., col, 245);
                     }
                 }
-            } else if !overflow && mask.is_none() {
+            } else if !overflow && mask.is_none() && !(karaoke && self.lyric_cue.is_some_and(|c|c.start<=lyric_pos)) {
                 if !self.isolate_word {text_buf.text(src, tc.w, tc.h, tx0, 0, col, 255);}
             } else {
                 let cycle = tc.w + self.px(36.0);
@@ -2554,9 +2610,12 @@ impl App {
             self.transition=None;
         }
         if let Some(change) = &self.transition {
-            let (next, done) = motion::transition_with_blur(b, change, self.set.motion_blur);
-            b = next;
-            if done { self.transition = None; }
+            let done=if let Some(lane)=self.transition_text_lane.filter(|_|self.set.cover){
+                cover_motion::text_only(&mut b,change,lane,self.text_lane,self.set.motion_blur)
+            }else{
+                let (next,done)=motion::transition_with_blur(b,change,self.set.motion_blur);b=next;done
+            };
+            if done { self.transition = None;self.transition_text_lane=None; }
         }
         if let Some(start) = self.reveal {
             let duration = self.set.duration as f32 / 1000.0;
@@ -2568,10 +2627,12 @@ impl App {
     }
 
     fn dismiss_card(&mut self) {
+        let was_open=self.card_want || self.card_visible || self.card_alpha>0.0;
         self.volume.stop();
         self.card_volume = None;
         self.stop_card_input();
         if self.card_visible { unsafe { let _ = ShowWindow(self.card, SW_HIDE); } }
+        if was_open {self.last_popup_use=Some(Instant::now());}
         self.card_visible = false;
         self.card_alpha = 0.0;
         self.card_want = false;
@@ -2590,10 +2651,9 @@ impl App {
         }
     }
 
-    fn game_wanted(&self) -> bool {
-        self.set.game_overlay && self.snap.has_session && self.set.show_text &&
-            self.set.layout.enabled && self.taskbar.as_ref().is_some_and(|bar|
-                bar.horizontal() && placement::fullscreen(bar))
+    fn game_surface(&self) -> Option<placement::GameSurface> {
+        if !self.set.game_overlay || !self.snap.has_session || !self.set.show_text || !self.set.layout.enabled {return None;}
+        self.taskbar.as_ref().filter(|b|b.horizontal()).and_then(placement::game_surface)
     }
 
     fn hide_strip(&mut self) {
@@ -2613,7 +2673,7 @@ impl App {
     fn cover_on_right_for_strip(&self,game:bool,w:i32,h:i32)->bool {
         if game && self.set.mirror==0 {
             if let (Some(bar),Some(pos))=(&self.taskbar,self.set.layout.game_pos) {
-                return game_drag::cover_on_right(bar.monitor,w,h,pos);
+                return game_drag::cover_on_right(self.game_target.map_or(bar.monitor,|s|s.bounds),w,h,pos);
             }
         }
         self.cover_on_right()
@@ -2648,7 +2708,8 @@ impl App {
     fn fitted_strip(&mut self,bar:&placement::Taskbar,game:bool)->Option<(Buf,POINT)> {
         let placement=self.placement();
         if self.set.auto_width || game {
-            let frame=self.frame_with_limit(self.strip_limit(),i32::MAX,game);
+            let limit=if game {self.limited_lane(bar.monitor.right-bar.monitor.left)} else {self.strip_limit()};
+            let frame=self.frame_with_limit(limit,i32::MAX,game);
             let at=bar.position(frame.w,frame.h,placement);
             return Some((frame,at));
         }
@@ -2666,8 +2727,37 @@ impl App {
         Some((frame,at))
     }
 
+    /// Read only the pointer already over the currently visible strip. Snow
+    /// never captures input, activates another surface or changes game drag.
+    fn sample_snow_cursor(&mut self,game:bool){
+        let index=usize::from(game);
+        if holidays::active(self.set.holiday)!=2 || !self.set.cover || !self.snap.has_session
+            || self.editing || self.drag.is_some() || self.game_grab.is_some() || self.menu_open
+            || game != self.game_visible {
+            self.ambient_scenes[index].clear_pointer();
+            self.snow_poll=None;return;
+        }
+        let now=Instant::now();
+        if self.snow_poll.is_some_and(|last|now.duration_since(last)<Duration::from_millis(8)){return;}
+        self.snow_poll=Some(now);
+        self.ambient_scenes[usize::from(!game)].clear_pointer();
+        let hwnd=if game{self.game_strip}else{self.strip};
+        let point=unsafe {
+            let mut cursor=POINT::default();let mut rect=RECT::default();
+            if !IsWindow(Some(hwnd)).as_bool() || !IsWindowVisible(hwnd).as_bool() ||
+                GetCursorPos(&mut cursor).is_err() || GetWindowRect(hwnd,&mut rect).is_err() ||
+                !PtInRect(&rect,cursor).as_bool() || (!game && WindowFromPoint(cursor)!=hwnd) {
+                None
+            } else {
+                Some(ambient::Pointer{x:(cursor.x-rect.left) as f32/self.scale,
+                    y:(cursor.y-rect.top) as f32/self.scale,at:self.ambient_time as f64})
+            }
+        };
+        self.ambient_scenes[index].pointer(point);
+    }
+
     fn place(&mut self) {
-        let Some(bar) = self.taskbar.clone() else { return };
+        let Some(mut bar) = self.taskbar.clone() else { return };
         unsafe {
             if !IsWindow(Some(bar.hwnd)).as_bool() { return; }
             self.bar = bar.hwnd;
@@ -2681,22 +2771,32 @@ impl App {
                 self.scale = scale;
                 self.invalidate();
             }
-            let game = self.game_wanted();
-            if !game { self.hide_game_strip(); }
+            let surface=self.game_surface();
+            let target_changed=self.game_target!=surface;
+            self.game_target=surface;
+            let game=surface.is_some();
+            if let Some(target)=surface {bar.monitor=target.bounds;} else {self.hide_game_strip();}
             if !bar.horizontal() || (!bar.visible && !game) || !self.visible_wanted() {
                 self.transition = None;
                 self.reveal = None;
                 self.hide_strip();
                 return;
             }
-            self.strip_h = (bar.client.bottom - bar.client.top).max(1);
+            let bar_h=bar.client.bottom-bar.client.top;
+            self.strip_h=if game && bar_h<self.px(12.) {self.px(48.)} else {bar_h.max(1)};
+            self.sample_snow_cursor(game);
             let Some((mut b,mut strip_point))=self.fitted_strip(&bar,game) else {self.hide_strip();return;};
-            if self.recover_legacy_left(&bar,b.w) {
+            if !game && self.recover_legacy_left(&bar,b.w) {
                 let Some(next)=self.fitted_strip(&bar,game) else {self.hide_strip();return;};
                 (b,strip_point)=next;
             }
             if !self.visible_wanted() { self.hide_strip(); return; }
-            if game {
+            if let Some(target)=surface {
+                // A slow frame can finish after the user Alt+Tabs to a full-screen
+                // video. Never show that queued game frame over the new foreground.
+                if !placement::still_foreground(target) || b.w>target.bounds.right-target.bounds.left || b.h>target.bounds.bottom-target.bounds.top {
+                    self.hide_game_strip(); return;
+                }
                 if !IsWindow(Some(self.game_strip)).as_bool() {
                     self.game_strip = create_game_strip();
                     self.game_visible = false;
@@ -2711,10 +2811,10 @@ impl App {
                         for px in &mut b.px {if *px==0 {*px=0x29121a1b;}}
                     }
                     present(self.game_strip, &b.px, b.w, b.h, Some(p), 255);
-                    if !self.game_visible {
+                    if !self.game_visible || target_changed {
                         let _ = SetWindowPos(self.game_strip, Some(HWND_TOPMOST), p.x, p.y, b.w, b.h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
                     }
-                    self.game_visible = true;
+                    self.game_visible = IsWindowVisible(self.game_strip).as_bool();
                     if IsWindowVisible(self.strip).as_bool() { let _ = ShowWindow(self.strip, SW_HIDE); }
                     self.geometry = None;
                     self.dismiss_card();
@@ -2751,7 +2851,7 @@ impl App {
     // ---- hover card ----
 
     fn accent(&self) -> Rgb {
-        let base = self.snap.art.as_ref().map(|a| a.avg).unwrap_or(if self.light { (0, 103, 192) } else { (96, 205, 255) });
+        let base=self.artwork.palette(self.snap.art.as_ref(),if self.light{(0,103,192)}else{(96,205,255)},Instant::now(),|a|a.avg);
         if self.light {
             if lum(base) > 120.0 { mix(base, (0, 0, 0), ((lum(base) - 120.0) / lum(base).max(1.0)).clamp(0.0, 0.8)) } else { base }
         } else if lum(base) < 150.0 {
@@ -2845,7 +2945,24 @@ impl App {
         }
     }
 
+    fn trim_closed_card(&mut self, now: Instant, settings_open: bool) {
+        if settings_open || self.card_want || self.card_visible || self.card_alpha > 0.0 {
+            self.last_popup_use=Some(now);
+            return;
+        }
+        if self.last_popup_use.is_some_and(|last| now.saturating_duration_since(last)>=Duration::from_secs(600)) {
+            self.last_popup_use=None;
+            self.card_buf=None;
+            self.card_cache.trim_raster();
+            if !self.card.0.is_null() {
+                SURFACES.with(|s| {s.borrow_mut().remove(&(self.card.0 as isize));});
+            }
+            self.card_dirty=true;
+        }
+    }
+
     fn set_card_want(&mut self, want: bool) {
+        if want != self.card_want {self.last_popup_use=Some(Instant::now());}
         if want && !self.card_want {
             self.card_dirty = true;
             self.last_frame = Instant::now();
@@ -2991,9 +3108,11 @@ impl App {
         if self.strip.0.is_null() || self.menu_open {
             return;
         }
-        if self.game_wanted() != self.game_visible { self.place(); }
+        let surface=self.game_surface();
+        if self.game_target!=surface || surface.is_some()!=self.game_visible {self.place();}
         if self.game_visible {
             unsafe {
+                if let Some(target)=self.game_target {placement::restore_order(self.game_strip,target);}
                 if self.game_grab.is_some() && (GetAsyncKeyState(1)>=0 || !game_drag::chord()){self.finish_game_drag(true)}
                 if game_drag::hit_mode(self.game_strip,game_drag::chord()){self.place();}
             }
@@ -3070,6 +3189,8 @@ impl App {
 
     fn anim_tick(&mut self) {
         let now = Instant::now();
+        let art_moving=self.artwork.moving();
+        if art_moving && self.card_alpha>0. {self.card_dirty=true;}
         let dt = now.duration_since(self.last_frame).as_secs_f32().min(0.1);
         self.last_frame = now;
         let speed = if self.snap.playing { 1.0 } else { 0.22 };
@@ -3093,8 +3214,7 @@ impl App {
             if self.card_effects_moving() {
                 self.card_dirty=true;
             }
-            let stale = self.card_drawn.elapsed() >= Duration::from_millis(100) && self.snap.playing && self.snap.dur_ms > 0;
-            let redo = self.card_dirty || stale || self.card_buf.is_none();
+            let redo=self.card_dirty || self.card_buf.is_none() || self.card_progress_changed();
             if redo {
                 self.render_card();
                 self.position_card();
@@ -3106,13 +3226,15 @@ impl App {
             unsafe {
                 let _ = ShowWindow(self.card, SW_HIDE);
             }
+            self.last_popup_use=Some(Instant::now());
             self.card_visible = false;
             self.cancel_card_input();
         }
 
-        if self.marq_active || self.eq_active || self.transition.is_some() || self.reveal.is_some() || self.departure.is_some() || self.width_tween.is_some() || self.has_animation_layer() || self.text_motion.is_some() || self.fx_pending() {
+        if (art_moving && self.set.cover) || self.marq_active || self.eq_active || self.transition.is_some() || self.reveal.is_some() || self.departure.is_some() || self.width_tween.is_some() || self.has_animation_layer() || self.text_motion.is_some() || self.fx_pending() {
             self.redraw_strip();
         }
+        if self.artwork.finish(now){self.strip_cover_fade.clear();self.card_cache.finish_cover_fade();}
         self.update_anim_timer();
     }
 
@@ -3123,16 +3245,8 @@ impl App {
 
     fn frame_hz(&self) -> u32 {
         let hz = self.taskbar.as_ref().map_or(60, |b| b.refresh_hz);
-        let limit = if self.set.frame_limit == 0 { hz } else { hz.min(self.set.frame_limit) };
-        // Preserve the clock phase and elapsed-time motion on pause. Only steady
-        // decorative frames can slow down, never transport or hover transitions.
-        let steady = self.width_tween.is_none() && self.text_motion.is_none()
-            && self.transition.is_none() && self.reveal.is_none() && self.departure.is_none()
-            && !self.card_want && !self.card_visible;
-        if !self.snap.playing && steady {
-            return limit.min(60);
-        }
-        limit
+        // Explicit settings request raster cadence, not monitor presentation cadence.
+        if self.set.frame_limit == 0 { hz } else { self.set.frame_limit }
     }
 
     fn lyrics_frame_pending(&self) -> bool {
@@ -3156,8 +3270,8 @@ impl App {
     fn update_anim_timer(&mut self) {
         let target = if self.card_want { 1.0 } else { 0.0 };
         let card_anim = (self.card_alpha - target).abs() > 0.001
-            || (self.card_want && (self.card_dirty || self.pulse.is_some() || self.card_effects_moving() || self.moving_card_thumb() || !self.card_visible)) || (!self.card_want && self.card_visible);
-        let need = self.marq_active || self.eq_active || self.transition.is_some() || self.reveal.is_some()
+            || (self.card_want && (self.card_dirty || self.pulse.is_some() || self.card_effects_moving() || self.moving_card_thumb() || self.card_progress_changed() || self.card_progress_needs_fast_clock() || !self.card_visible)) || (!self.card_want && self.card_visible);
+        let need = self.artwork.moving() && (self.set.cover || self.card_want || self.card_visible) || self.marq_active || self.eq_active || self.transition.is_some() || self.reveal.is_some()
             || card_anim || self.departure.is_some() || self.width_tween.is_some() || self.has_animation_layer() || self.text_motion.is_some() || self.fx_pending();
         if need && !self.anim_on { self.last_frame = Instant::now(); self.next_frame = self.last_frame; }
         self.anim_on = need && self.visible_wanted() &&
@@ -3709,6 +3823,16 @@ unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
 
 unsafe fn main_proc_inner(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match msg {
+        placement::WM_GAME_FOREGROUND => {
+            if placement::take_game_focus_message(hwnd) {
+                with_all(|a| {if a.game_visible || a.set.game_overlay {
+                    let target=a.game_surface();
+                    if target!=a.game_target || target.is_some()!=a.game_visible {a.place();}
+                }});
+                refresh_clock();
+            }
+            LRESULT(0)
+        }
         WM_COPYDATA => web_music::receive(wp,lp),
         WM_SETTINGS => { settings_window::show(hwnd); LRESULT(0) },
         WM_FRAME => {
@@ -3730,6 +3854,9 @@ unsafe fn main_proc_inner(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESU
         WM_TIMER => {
             match wp.0 {
                 TIMER_PLACE => {
+                    let now=Instant::now();
+                    let settings_open=settings_window::is_open();
+                    with_all(|a| a.trim_closed_card(now,settings_open));
                     refresh_displays(hwnd);
                     refresh_lyrics_request();
                     if holidays::refresh() {with_all(|a| if a.set.holiday==0 {a.invalidate();a.place();a.update_anim_timer();});}
@@ -3818,6 +3945,7 @@ unsafe fn main_proc_inner(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESU
         }
         WM_DISPLAYCHANGE | WM_SETTINGCHANGE => { refresh_displays(hwnd); LRESULT(0) },
         WM_DESTROY => {
+            placement::configure_game_focus(hwnd,false);
             lyrics::translate::stop_provision();
             obs::configure(hwnd,false);
             tray_icon(hwnd, false);
@@ -3983,6 +4111,18 @@ fn main() {
         }
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+            if msg.message==WM_FRAME {
+                // A stream of posted frames must not starve hardware input. Dispatch
+                // at most one waiting input event, then render; never drain unboundedly.
+                let mut input=MSG::default();
+                if PeekMessageW(&mut input,None,0,0,PM_REMOVE|PM_QS_INPUT).as_bool() {
+                    if input.message==WM_QUIT {break;}
+                    if !settings_window::filter_message(&input) {
+                        let _=TranslateMessage(&input);
+                        DispatchMessageW(&input);
+                    }
+                }
+            }
             if health_pending && msg.hwnd==main && msg.message==UPDATE_UI_READY {
                 health_pending=false;
                 if settings_window::window().is_some_and(|h| {
@@ -4006,7 +4146,7 @@ mod app_tests {
     #[test]
     fn frame_limit_and_repeated_samples_keep_the_latest_position() {
         let mut a = app();
-        a.set.frame_limit=30;
+        a.set.frame_limit=60;
         a.set.ambient=5;
         a.set.text_mode=0;
         a.snap.playing=true;
@@ -4016,7 +4156,7 @@ mod app_tests {
         let mut next=a.snap.clone();
         next.pos_ms=9000;
         a.on_snapshot(next.clone());
-        assert_eq!(a.frame_hz(),30);
+        assert_eq!(a.frame_hz(),60);
         assert_eq!(a.text,initial);
         assert_eq!(a.snap.pos_ms,9000);
         next.album="Another album".into();
@@ -4025,21 +4165,21 @@ mod app_tests {
     }
 
     #[test]
-    fn paused_background_keeps_phase_and_restores_full_speed_on_resume() {
+    fn pause_preserves_full_rate_and_phase() {
         let mut a = app();
         a.set.frame_limit=240;
         a.set.ambient=7;
         a.snap.playing=false;
         a.ambient_time=13.0;
-        assert_eq!(a.frame_hz(),60);
+        assert_eq!(a.frame_hz(),240);
         a.last_frame=Instant::now()-Duration::from_millis(16);
         a.anim_tick();
         assert!(a.ambient_time>13.0);
         a.text_motion=Some((1.0,Instant::now()));
         assert_eq!(a.frame_hz(),240);
         a.text_motion=None;
-        a.set.frame_limit=30;
-        assert_eq!(a.frame_hz(),30);
+        a.set.frame_limit=60;
+        assert_eq!(a.frame_hz(),60);
         a.set.frame_limit=240;
         a.snap.playing=true;
         assert_eq!(a.frame_hz(),240);
@@ -4078,6 +4218,8 @@ mod app_tests {
             assert!(a.pending_click.is_none() && rx.try_recv().is_err());
         }
     }
+
+    include!("qa_fullscreen_karaoke.rs");
 
     fn app() -> App {
         let mut a = App::new();
@@ -5659,6 +5801,8 @@ mod app_tests {
             a.scale = scale;
             a.snap.dur_ms = 180_000;
             a.snap.pos_ms = 90_000;
+            a.snap.shuffle_session = 9;
+            let (tx,rx)=std::sync::mpsc::channel(); a.tx=Some(Arc::new(tx));
             a.render_card();
             let &(x,y,w,h,_) = a.card_hits.iter().find(|r| r.4 == Hit::Seek).unwrap();
             let frame = a.card_buf.as_ref().unwrap();
@@ -5669,9 +5813,19 @@ mod app_tests {
             assert_ne!(played, pixel(x+w*3/4, mid));
             assert_ne!(played, pixel(x+w/4, mid + a.px(4.)));
             a.card_click(x+w-1, mid);
+            assert!(matches!(rx.try_recv(),Ok(Cmd::Seek(k,frac,_)) if k.matches(&a.snap) && frac==1.0));
+            assert_eq!(a.snap.pos_ms,90_000,"the click alone is not a provider observation");
+            let mut observed=a.snap.clone(); observed.pos_ms=observed.dur_ms;
+            a.on_snapshot(observed);
             assert_eq!(a.snap.pos_ms, a.snap.dur_ms);
+            a.render_card();
             a.card_click(x, mid);
+            assert!(matches!(rx.try_recv(),Ok(Cmd::Seek(k,frac,_)) if k.matches(&a.snap) && frac==0.0));
+            assert_eq!(a.snap.pos_ms,180_000,"the requested beginning is not yet confirmed");
+            let mut observed=a.snap.clone(); observed.pos_ms=0;
+            a.on_snapshot(observed);
             assert_eq!(a.snap.pos_ms, 0);
+            assert!(rx.try_recv().is_err(),"one seek per click");
             a.snap.dur_ms = 0;
             a.render_card();
             assert!(!a.card_hits.iter().any(|r| r.4 == Hit::Seek));
@@ -5968,9 +6122,10 @@ mod app_tests {
             let before=geometry(&a);
             let centers = [1,2,3].map(|i| before[i].0 + before[i].2/2);
             assert_eq!(centers[1]-centers[0], centers[2]-centers[1]);
-            let column_left=a.px(17.)+a.px(108.)+a.px(10.);
             let shuffle=a.card_hits.iter().find(|r|r.4==Hit::Shuffle).unwrap();
-            assert!((centers[1]*2 - (column_left+shuffle.0)).abs() <= 1);
+            // The approved playback centre belongs to the whole card, not
+            // the remaining space after the optional shuffle/copy buttons.
+            assert_eq!(before[2].0 * 2 + before[2].2, before[0].2);
             assert!(before[3].0+before[3].2<=shuffle.0);
             assert_eq!(shuffle.0+shuffle.2+a.px(5.),before[4].0);
             let header = |a: &App| {

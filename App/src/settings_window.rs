@@ -1742,6 +1742,8 @@ unsafe fn proc_inner(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
             finder::clear();
             updates::closed();
             full_download::clear();model_storage::clear();
+            let closed=Instant::now();
+            crate::with_all(|a| a.last_popup_use=Some(closed));
             live_resize::end(hwnd);
             TICKS.with(|v|v.borrow_mut().clear());
             SWITCHES.with(|v|v.borrow_mut().clear());
@@ -1856,16 +1858,10 @@ fn ui_palette() -> appearance::Palette {
     appearance::palette(UI_THEME.with(|v| v.get()))
 }
 fn allow_window_dark(hwnd: HWND, dark: bool) {
-    static LIBRARY: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
-    let module = *LIBRARY.get_or_init(|| unsafe {
-        LoadLibraryExW(w!("uxtheme.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32).map(|m| m.0 as usize).unwrap_or(0)
-    });
-    if module == 0 {
-        return;
-    }
+    let Some(module)=crate::theme_module() else { return; };
     unsafe {
         if let Some(address) =
-            GetProcAddress(windows::Win32::Foundation::HMODULE(module as *mut c_void), PCSTR(133usize as *const u8))
+            GetProcAddress(module, PCSTR(133usize as *const u8))
         {
             let allow: unsafe extern "system" fn(HWND, bool) -> bool = std::mem::transmute(address);
             let _ = allow(hwnd, dark);
@@ -2017,7 +2013,13 @@ fn stop_motion(hwnd:HWND,timer:usize){
 }
 pub(super) fn animating()->bool{TICKS.with(|v|!v.borrow().is_empty())}
 pub(super) unsafe fn motion_frame(){
-    if !animating(){return}
+    thread_local! { static DUE:std::cell::Cell<Option<Instant>>=const{std::cell::Cell::new(None)}; }
+    if !animating(){DUE.set(None);return}
+    // Separate control cadence from the shared clock, e.g. a 360 Hz strip.
+    let now=Instant::now();
+    if let Some(due)=DUE.get() {if now+Duration::from_micros(450)<due{return;}}
+    let period=Duration::from_secs_f64(1.0/120.0);
+    DUE.set(Some(DUE.get().filter(|d|*d+period>=now).unwrap_or(now)+period));
     let ticks=TICKS.with(|v|v.borrow().clone());
     for (hwnd,timer) in ticks {
         if !IsWindow(Some(hwnd)).as_bool(){stop_motion(hwnd,timer);continue;}
@@ -2436,7 +2438,7 @@ unsafe fn paint_panel(hwnd: HWND) {
         }
         let heading=if panel.diff_open{"Изменения"}else{GROUPS[page_group(panel.page)].0};
         design::styled(dc,loc::tr(heading),rect(SIDE+LEFT,12,680,52),p.text,DT_SINGLELINE|DT_VCENTER,px(26),700);
-        let brand=make_font(px(19),700,text_fonts::face(24));
+        let brand=make_font(px(19),700,text_fonts::fixed_face(24));
         let old=SelectObject(dc,HGDIOBJ(brand.0));
         label_dc(dc,"WaveBar",rect(71,12,204,52),p.text,DT_VCENTER|DT_SINGLELINE);
         SelectObject(dc,HGDIOBJ(panel.fonts.title_font.0));
@@ -2654,7 +2656,7 @@ unsafe fn draw_font_sample(dc:HDC,well:RECT,settings:Settings,scale:f32,fg:Rgb,a
     let art=APPS.with(|v|v.try_borrow().ok()?.first()?.snap.art.as_ref().map(|a|a.palette));
     let ink=appearance::lyric_colors(appearance::text_palette(&settings,art),if lum(fg)>155. {(32,32,50)} else {(234,237,245)},false);
     let (fg,accent)=if settings.text_color==0 {(fg,accent)} else {(ink.word,ink.text)};
-    let font=make_font(size,weight,text_fonts::face(settings.text_font));
+    let font=make_font(size,weight,text_fonts::face(settings.text_font).as_ref());
     let old=SelectObject(dc,HGDIOBJ(font.0));
     for (i,text) in [a,b].into_iter().enumerate(){
         let wide:Vec<_>=text.encode_utf16().collect();
@@ -3177,9 +3179,9 @@ mod hover_tests {
         unsafe {
             let surface=Surface::new(frame.w,frame.h).unwrap();
             let id=GetDlgCtrlID(combo);
-            for (i,&(font_id,_)) in catalog.iter().enumerate() {
+            for (i,(font_id,_)) in catalog.iter().enumerate() {
                 let data=send(combo,CB_GETITEMDATA,WPARAM(i),LPARAM(0)).0;
-                assert_eq!(data as u32,font_id+1);
+                assert_eq!(data as u32,*font_id+1);
                 let top=33*i as i32;
                 let item=DrawItem{control_type:3,control_id:id as u32,item_id:i as u32,action:1,state:if i==1{1}else{0},
                     hwnd:combo,dc:surface.dc,rect:RECT{top,left:0,right:frame.w,bottom:top+33},data:data as usize};
@@ -4041,7 +4043,8 @@ mod hover_tests {
     #[test]
     fn font_hover_previews_the_available_face_without_saving_the_selection() {
         let saved = Settings { text_font: 0, ..Settings::default() };
-        for (index, &(id, _)) in text_fonts::catalog().iter().enumerate() {
+        for (index, (id, _)) in text_fonts::catalog().iter().enumerate() {
+            let id=*id;
             let (demo, kind) = option_preview(Field::Font, index, saved).unwrap();
             assert_eq!(demo.text_font, id);
             assert_eq!(kind, 0);

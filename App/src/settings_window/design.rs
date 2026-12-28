@@ -35,7 +35,7 @@ pub(super) fn family() -> &'static str {
         6 => "Microsoft YaHei UI",
         7 => "Nirmala UI",
         10 => "Segoe UI",
-        _ => text_fonts::face(RUBIK),
+        _ => text_fonts::fixed_face(RUBIK),
     }
 }
 pub(super) fn font(px: i32, weight: i32) -> HFONT {
@@ -499,7 +499,7 @@ pub(super) unsafe fn combo_label(hwnd: HWND, dc: HDC, index: usize, name: &str, 
         _ if font_removal::from_item(data).is_some() => (name,loc::tr("Личный")),
         _ => (name,""),
     };
-    let font=make_font(px(17.),500,face);
+    let font=make_font(px(17.),500,face.as_ref());
     let old=SelectObject(dc,HGDIOBJ(font.0));
     let width=mask_text_width(font,sample);
     let split=rc.left+width+px(14.);

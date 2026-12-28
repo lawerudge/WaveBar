@@ -1,5 +1,19 @@
 # Changelog
 
+## WaveBar 1.2
+
+- **Playback progress.** Track changes discard stale playback positions and protect seeking from out-of-order observations. The displayed progress stays responsive to the active media session.
+- **Shuffle.** Better synchronization with the active player and protection against duplicate or stale toggle requests.
+- **Artwork.** Keep the last valid cover while a new track’s cover is loading; transition directly to the new artwork with a 160 ms crossfade. Use the existing neutral music-note fallback only when no cover is available.
+- **Player card.** Retain the original cover size, center Play/Pause over the language selector, align the optional control columns and keep the playback controls stable when Shuffle or Copy is hidden. When Sync is shown and the translation button is absent, Sync occupies the right slot.
+- **Animation rate.** Keep Auto (monitor), 60, 144, 240 and 360 FPS. Existing removed rate settings migrate to Auto. Manual rates are independent of monitor refresh; actual achieved rates depend on the machine. Reduce eligible idle work only after ten minutes with the card closed, without reducing visual quality of the taskbar text and artwork.
+- **Effects.** More varied independent particle paths, denser optional snow, snow accumulation and pointer sweep across all three artwork shapes.
+- **Fullscreen.** More specific fullscreen-window detection distinguishes browser video from game surfaces. Exclusive fullscreen support still varies by game and display mode.
+- **Karaoke.** Keep completed underlining and its layout until the active lyric line changes, avoiding a vertical jump as the underline finishes.
+- **Efficiency and compatibility.** Release retired private font family names, avoid unnecessary video scans and prevent stale browser disconnections from replacing newer session state.
+
+See [installation](docs/installation.md), [configuration](docs/configuration.md) and [troubleshooting](docs/troubleshooting.md).
+
 ## WaveBar 1.1
 
 - **Distribution.** Original Rust and MinGW-w64 runtime notices accompany the portable build and corresponding source. A separate Windows Cargo source archive is provided for all 67 exact registry dependency packages in the reviewed build.

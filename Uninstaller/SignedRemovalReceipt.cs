@@ -15,7 +15,7 @@ internal static class SignedRemovalReceipt {
             sig=plan.ReadSmallBytes(Spec.RSig,64);
             if(bytes==null||sig==null||sig.Length!=64)return;
             var record=Spec.Parse(bytes,sig,false);
-            if(record.Ver!="1.1.0"||record.Files.Count!=embedded.Count+1)return;
+            if(record.Ver!="1.2.0"||record.Files.Count!=embedded.Count+1)return;
             foreach(var e in embedded) {
                 Item x;
                 if(!record.Files.TryGetValue(e.rel,out x)||x.Path!=e.rel||x.Size!=e.bytes||x.Hash!=e.hash)return;

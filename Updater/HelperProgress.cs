@@ -1,4 +1,4 @@
-﻿// WaveBar 1.1: optional, non-activating UI only. It never makes install, trust or rollback decisions.
+﻿// WaveBar 1.2: optional, non-activating UI only. It never makes install, trust or rollback decisions.
 // .NET Framework 4.8, C# 5. References: System.Drawing and System.Windows.Forms.
 using System;
 using System.Diagnostics;

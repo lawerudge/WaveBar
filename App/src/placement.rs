@@ -2,6 +2,8 @@
 //! user offsets use 96-DPI logical pixels and are converted once at the boundary.
 
 use std::sync::Arc;
+#[path="game_surface.rs"] mod game_windows;
+pub(crate) use game_windows::{game_surface,restore_order,still_foreground,GameSurface,configure_game_focus,WM_GAME_FOREGROUND,take_game_focus_message};
 use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{HWND, POINT, RECT};
 use windows::Win32::Graphics::Gdi::*;

@@ -17,8 +17,10 @@ extern "system" {
     fn CloseHandle(handle: *mut c_void) -> i32;
 }
 
-#[link(name = "dwmapi", kind = "raw-dylib")]
-extern "system" { fn DwmFlush() -> i32; }
+pub(super) const RATES: &[u32] = &[0, 60, 144, 240, 360];
+
+/// Removed presets and unknown persisted values migrate to monitor Auto.
+pub(super) fn saved_rate(v:u32)->u32 {if RATES.contains(&v) {v} else {0}}
 
 struct State { active: bool, stopping: bool, hz: u32 }
 struct Shared { state: Mutex<State>, wake: Condvar, pending: AtomicBool }
@@ -35,7 +37,10 @@ impl FrameClock {
         let target = hwnd.0 as isize;
         let worker = thread::spawn(move || unsafe {
             // TIMER_ALL_ACCESS and CREATE_WAITABLE_TIMER_HIGH_RESOLUTION (Windows 10 1803+).
-            let timer = CreateWaitableTimerExW(std::ptr::null(), std::ptr::null(), 2, 0x001F0003);
+            let mut timer = CreateWaitableTimerExW(std::ptr::null(), std::ptr::null(), 2, 0x001F0003);
+            if timer.is_null() {
+                timer = CreateWaitableTimerExW(std::ptr::null(), std::ptr::null(), 0, 0x001F0003);
+            }
             let mut deadline = Instant::now();
             loop {
                 let mut state = worker_shared.state.lock().unwrap_or_else(|e| e.into_inner());
@@ -53,17 +58,12 @@ impl FrameClock {
                 if !timer.is_null() && !delay.is_zero() {
                     let ticks = -((delay.as_nanos() / 100).max(1) as i64);
                     if SetWaitableTimerEx(timer, &ticks, 0, std::ptr::null(), std::ptr::null(), std::ptr::null(), 0) != 0 {
-                        WaitForSingleObject(timer, 100);
-                    } else {
-                        // Avoid spinning if the timer unexpectedly fails after creation.
-                        let before = Instant::now();
-                        if DwmFlush() < 0 || before.elapsed() < Duration::from_millis(1) { thread::sleep(period); }
-                    }
-                } else if timer.is_null() {
-                    let before = Instant::now();
-                    if DwmFlush() < 0 || before.elapsed() < Duration::from_millis(1) {
-                        thread::sleep(period);
-                    }
+                        if WaitForSingleObject(timer, 100)==u32::MAX {thread::sleep(delay);}
+                    } else {thread::sleep(delay);}
+                } else if timer.is_null() && !delay.is_zero() {
+                    // Relative sleep fallback never deliberately synchronizes a
+                    // manual render target to DWM. No spin or timer-period change.
+                    thread::sleep(delay);
                 }
                 let state = worker_shared.state.lock().unwrap_or_else(|e| e.into_inner());
                 if state.stopping { break; }

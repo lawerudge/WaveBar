@@ -1,4 +1,4 @@
-WaveBar 1.1 — Bundled fonts
+WaveBar 1.2 — Bundled fonts
 
 Font files are included unchanged.
 Each font retains its original SIL Open Font License 1.1.

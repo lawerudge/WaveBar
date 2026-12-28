@@ -12,6 +12,13 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using Microsoft.Win32;
 
+[assembly:System.Reflection.AssemblyVersion("1.2.0.0")]
+[assembly:System.Reflection.AssemblyFileVersion("1.2.0.0")]
+[assembly:System.Reflection.AssemblyInformationalVersion("1.2.0")]
+[assembly:System.Reflection.AssemblyProduct("WaveBar 1.2")]
+[assembly:System.Reflection.AssemblyTitle("WaveBar 1.2 Uninstaller")]
+[assembly:System.Reflection.AssemblyDescription("WaveBar 1.2 Uninstaller")]
+
 internal static class Uninstall {
  internal const string App="WaveBar.exe";
  internal const string KeyBase=@"Software\Microsoft\Windows\CurrentVersion\Uninstall\WaveBar-Portable";
@@ -173,7 +180,7 @@ internal sealed class UninstallDialog:Form {
        if(t==null)throw new ArgumentNullException("translate");
        folder=root;message=msg;isMain=root!=null;confirm=confirmShared;translate=t;fixture=testScale>0;fixtureScale=testScale;fixtureWork=testArea;
        logo=Logo();
-       Text="WaveBar 1.1";AccessibleName=Text;ShowInTaskbar=true;FormBorderStyle=FormBorderStyle.None;MaximizeBox=false;MinimizeBox=false;AutoScaleMode=AutoScaleMode.None;StartPosition=FormStartPosition.CenterScreen;BackColor=Canvas;ForeColor=Ink;KeyPreview=false;
+       Text="WaveBar 1.2";AccessibleName=Text;ShowInTaskbar=true;FormBorderStyle=FormBorderStyle.None;MaximizeBox=false;MinimizeBox=false;AutoScaleMode=AutoScaleMode.None;StartPosition=FormStartPosition.CenterScreen;BackColor=Canvas;ForeColor=Ink;KeyPreview=false;
        SetStyle(ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw|ControlStyles.UserPaint,true);
        viewport=new Panel{AutoScroll=false,BackColor=Canvas,TabStop=false};content=new Panel{BackColor=Canvas,AutoScroll=false,TabStop=false};
        viewport.Controls.Add(content);Controls.Add(viewport);

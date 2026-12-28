@@ -71,7 +71,7 @@ impl App {
     }
 
     pub(super) fn set_game_drag_position(&mut self,w:i32,h:i32,p:POINT)->Option<(POINT,bool)> {
-        let bounds=self.taskbar.as_ref()?.monitor;
+        let bounds=self.game_target.map_or(self.taskbar.as_ref()?.monitor,|s|s.bounds);
         let before=self.cover_on_right_for_strip(true,w,h);
         let value=encode(bounds,w,h,p);
         self.set.layout.game_pos=Some(value);

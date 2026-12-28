@@ -166,10 +166,13 @@ trait Backend {
     fn native(&mut self) -> Option<bool>;
     fn set_native(&mut self, expected: bool, want: bool, ui_guard: Option<Mode>) -> Write;
     fn reconsider_ui(&mut self) -> Option<Mode> { self.ui() }
-    fn wait(&mut self);
+    fn wait(&mut self,sample:usize);
 }
 
 const SAMPLES: usize = 12;
+// A quick first acknowledgement costs no idle polling. Preserve the previous overall
+// observation window for slower players, without sending a second ambiguous write.
+const CONFIRM_DELAYS_MS:[u64;SAMPLES-1]=[16,24,40,60,80,95,110,120,125,130,135];
 
 /// A write may return an uncertain result. Once issued, observe it; never make
 /// a second relative press. One confirmed On -> Smart step is success only
@@ -185,7 +188,7 @@ fn advance_smart(b: &mut impl Backend) -> Option<bool> {
     }
     for i in 0..SAMPLES {
         if b.ui() == Some(Mode::Smart) { return Some(b.valid_smart()); }
-        if i+1<SAMPLES { b.wait(); }
+        if i+1<SAMPLES { b.wait(i); }
     }
     Some(false)
 }
@@ -243,7 +246,7 @@ fn change(b: &mut impl Backend) -> bool {
         if used_ui && ui_start == Some(Mode::On) && ui == Some(Mode::Smart) {
             return b.valid_smart();
         }
-        if i+1<SAMPLES { b.wait(); }
+        if i+1<SAMPLES { b.wait(i); }
     }
     false
 }
@@ -259,6 +262,8 @@ struct State {
     rev: u64,
     busy: bool,
     completed: Option<Instant>,
+    clicked: Option<Instant>,
+    last_native:Option<bool>,
     follow_ui: bool,
     native_conflict: bool,
     evidence: Option<(bool, Instant)>,
@@ -282,8 +287,10 @@ impl State {
         if self.key.as_ref() != Some(track) || self.busy || track.session == 0 || track.title.is_empty()
             || self.selected_at.is_some_and(|selected| clicked < selected)
             || self.completed.is_some_and(|finish| clicked <= finish)
+            || self.clicked.is_some_and(|start|clicked.saturating_duration_since(start)<Duration::from_millis(180))
             || now.saturating_duration_since(clicked) > Duration::from_secs(2) { return None; }
         self.rev = self.rev.wrapping_add(1);
+        self.clicked=Some(clicked);
         self.busy = true;
         self.smart_at = None;
         self.probing = false;
@@ -322,8 +329,10 @@ impl State {
 }
 
 #[derive(Clone, Default)]
-pub(super) struct Controller(Arc<Mutex<State>>);
+pub(super) struct Controller(Arc<Mutex<State>>, Weak<Sender<Cmd>>,Arc<AtomicBool>,Arc<AtomicBool>);
 impl Controller {
+    pub(super) fn new(tx:Weak<Sender<Cmd>>, pending:Arc<AtomicBool>)->Self{Self(Default::default(),tx,pending,Default::default())}
+    fn refresh(&self){wake(&self.1,&self.2);}
     pub(super) fn clear(&self) { self.0.lock().unwrap().select(None); }
 
     pub(super) fn observe(&self, manager: &Manager, s: &Session, snap: &mut Snapshot) {
@@ -335,12 +344,17 @@ impl Controller {
                 state.select(Some(ShuffleTrack::from_snapshot(snap)));
                 if !eligible_ui(&snap.source) { state.probe_at = Some(now); }
             }
+            // A native transition can arrive before the next periodic accessibility check.
+            if state.last_native.zip(native).is_some_and(|(a,b)|a!=b) && eligible_ui(&snap.source) {state.probe_at=None;}
+            state.last_native=native;
             if state.evidence.is_some_and(|(v, t)| now.saturating_duration_since(t) <= UI_TTL &&
                 snap.shuffle.is_some_and(|native| native != v)) { state.native_conflict = true; }
             snap.shuffle = state.shown(snap.shuffle, now);
             snap.shuffle_smart = state.smart_shown(snap.shuffle, now);
             let due = state.probe_due(now);
-            if due && !state.busy && !state.probing {
+            // Keep at most one passive accessibility enumeration in flight across rapid
+            // track changes. The active click route is independent of this read-only job.
+            if due && !state.busy && !state.probing && state.key.is_some() && !self.3.swap(true,Ordering::AcqRel) {
                 state.probing = true;
                 state.probe_at = Some(now);
                 state.key.clone().map(|key| (key, state.rev))
@@ -369,6 +383,8 @@ impl Controller {
                         state.note_ui(sample);
                     }
                 }
+                controller.3.store(false,Ordering::Release);
+                drop(state);controller.refresh();
             });
         }
     }
@@ -394,6 +410,7 @@ impl Controller {
                 // After any click, ask the passive reader for fresh third-mode evidence.
                 state.probe_at = if smart_capable_source(&track.source) { None } else { state.completed };
                 crate::ACTION_RESULT.store(if ok { 1 } else { 2 }, Ordering::Release);
+                drop(state);controller.refresh();
             }
         });
     }
@@ -495,7 +512,7 @@ impl Backend for Player<'_> {
         // Only an explicit false is a definite rejection. A timeout may already have applied.
         if result == Some(false) { Write::Unsupported } else { Write::Sent }
     }
-    fn wait(&mut self) { if self.current() { std::thread::sleep(Duration::from_millis(85)); } }
+    fn wait(&mut self,step:usize) { if self.current() { std::thread::sleep(Duration::from_millis(CONFIRM_DELAYS_MS[step])); } }
 }
 
 #[cfg(test)]
@@ -537,7 +554,7 @@ mod tests {
             }
             Write::Sent
         }
-        fn wait(&mut self) {
+        fn wait(&mut self,_step:usize) {
             if let Some((ticks, next)) = self.pending.take() {
                 if ticks == 1 { self.ui = Some(next); } else { self.pending = Some((ticks - 1, next)); }
             }
@@ -723,7 +740,8 @@ mod tests {
         state.busy = false;
         state.completed = Some(now + d(25));
         assert!(state.begin(&key, now + d(2), now + d(30)).is_none());
-        assert_ne!(state.begin(&key, now + d(26), now + d(30)), Some(rev));
+        assert!(state.begin(&key,now+d(26),now+d(30)).is_none(),"a fast acknowledgement must not turn a double-click into two Spotify writes");
+        assert!(state.begin(&key,now+d(181),now+d(181)).is_some_and(|next|next!=rev));
         assert!(state.busy);
     }
 
