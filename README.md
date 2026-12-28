@@ -119,7 +119,20 @@ Verified official installations from 1.1 onward support in-place updates; local 
 
 ## Source and feedback
 
-[Build from source](./BUILD.md) · [Changelog](./CHANGELOG.md) · [Licence](./LICENSE) · [Third-party notices](./legal/English/README.md)
+[Build from source](./BUILD.md) · [Changelog](./docs/CHANGELOG.md) · [Licence](./LICENSE) · [Third-party notices](./legal/English/README.md)
+
+<details>
+<summary>Repository map for developers</summary>
+
+- [`App/`](./App/) — the Windows application and its Rust source, resources and tests.
+- [`Updater/`](./Updater/) — the standalone update helper.
+- [`Uninstaller/`](./Uninstaller/) — the standalone removal tool.
+- [`ReleaseTools/`](./ReleaseTools/) — portable packaging and release verification tools.
+- [`docs/`](./docs/) — user guides and version history.
+- [`legal/`](./legal/) — licences and third-party notices.
+- [`.github/`](./.github/) — issue templates, [contribution guidelines](./.github/CONTRIBUTING.md) and [security policy](./.github/SECURITY.md).
+
+</details>
 
 The portable ZIP includes the application, updater and removal-tool source in `Source/WaveBar-1.2-Source.zip`. The matching release also provides `WaveBar-1.2-Source.zip` and `WaveBar-1.2-Windows-Crate-Sources.zip` (67 exact Windows Cargo packages) separately with equivalent access at no charge; those source-only downloads are not needed to run WaveBar. WaveBar is distributed under GPL-3.0-or-later. The widget placement technique and parts of its design draw on [BatteryHub](https://github.com/ferloom/Wireless-Device-Battery-Monitor) by ferloom. Fonts, libraries and models have their own terms. Player marks remain the property of their respective holders, are excluded from the WaveBar source licence and identify the associated players. No affiliation, endorsement or additional permission is asserted. Access to lyrics does not itself confer rights to reproduce, translate or broadcast them. See [OBS](./docs/obs.md).
 

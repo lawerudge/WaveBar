@@ -8,6 +8,6 @@ Include the affected WaveBar version, Windows version, affected component and po
 
 ## Check a download
 
-Use the [project releases](https://github.com/lawerudge/WaveBar/releases). The Windows application and its standalone removal tool in the 1.0 portable package are unsigned. Compare the ZIP with the release checksum using the [portable guide](docs/installation.md). A checksum alone cannot verify publisher identity. Keep Windows security protections enabled.
+Use the [project releases](https://github.com/lawerudge/WaveBar/releases). The Windows executables do not carry Authenticode signatures. Official in-place updates use separate signed update manifests. Compare the ZIP with the release checksum using the [portable guide](../docs/installation.md). A checksum alone cannot verify publisher identity. Keep Windows security protections enabled.
 
-See [privacy and permissions](docs/privacy.md) for network features, browser integration and local storage.
+See [privacy and permissions](../docs/privacy.md) for network features, browser integration and local storage.

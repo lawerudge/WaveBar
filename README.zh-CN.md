@@ -119,7 +119,20 @@
 
 ## 源代码与反馈
 
-[构建说明（英文）](./BUILD.md) · [更新日志（英文）](./CHANGELOG.md) · [许可证原文](./LICENSE) · [中文许可与署名说明](./legal/Chinese/README.md)
+[构建说明（英文）](./BUILD.md) · [更新日志（英文）](./docs/CHANGELOG.md) · [许可证原文](./LICENSE) · [中文许可与署名说明](./legal/Chinese/README.md)
+
+<details>
+<summary>开发者仓库目录说明</summary>
+
+- [`App/`](./App/) — Windows 应用、Rust 源代码、资源和测试。
+- [`Updater/`](./Updater/) — 独立更新工具。
+- [`Uninstaller/`](./Uninstaller/) — 独立卸载工具。
+- [`ReleaseTools/`](./ReleaseTools/) — 便携版打包和发布验证工具。
+- [`docs/`](./docs/) — 使用指南和版本历史。
+- [`legal/`](./legal/) — 许可证和第三方声明。
+- [`.github/`](./.github/) — 问题模板、[贡献指南（英文）](./.github/CONTRIBUTING.md)和[安全策略（英文）](./.github/SECURITY.md)。
+
+</details>
 
 便携版中的 `Source/WaveBar-1.2-Source.zip` 包含主程序、更新工具和卸载工具的源代码。同一发行版还免费提供独立的 `WaveBar-1.2-Source.zip` 和 `WaveBar-1.2-Windows-Crate-Sources.zip`（67 个与 Windows 构建完全匹配的 Cargo 依赖包源码）；运行 WaveBar 无需另外下载这些源码包。WaveBar 源代码采用 GPL-3.0-or-later 许可证。小组件的定位方式和部分设计参考了 ferloom 的 [BatteryHub](https://github.com/ferloom/Wireless-Device-Battery-Monitor) 项目。字体、库和模型各有适用条款。播放器商标归各自权利人所有，仅用于标识相应播放器，不包含在 WaveBar 源代码许可证中。WaveBar 不声称与权利人存在隶属关系、获得其认可或额外许可。能够获取歌词并不意味着拥有复制、翻译或公开传播歌词的权利。参见 [OBS](./docs/obs.md)。
 

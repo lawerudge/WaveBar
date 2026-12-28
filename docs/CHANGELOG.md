@@ -12,7 +12,7 @@
 - **Karaoke.** Keep completed underlining and its layout until the active lyric line changes, avoiding a vertical jump as the underline finishes.
 - **Efficiency and compatibility.** Release retired private font family names, avoid unnecessary video scans and prevent stale browser disconnections from replacing newer session state.
 
-See [installation](docs/installation.md), [configuration](docs/configuration.md) and [troubleshooting](docs/troubleshooting.md).
+See [installation](installation.md), [configuration](configuration.md) and [troubleshooting](troubleshooting.md).
 
 ## WaveBar 1.1
 
@@ -23,7 +23,7 @@ See [installation](docs/installation.md), [configuration](docs/configuration.md)
 - **Placement.** The compact OBS warning is anchored to its owner window's monitor. The OBS fallback uses track metadata when no suitable lyrics are available.
 - **Privacy.** The optional independent OBS LRCLIB request sends track metadata. The update check does not send listening data or profile contents; the portable ZIP is downloaded only with user approval.
 
-See [installation](docs/installation.md), [OBS](docs/obs.md), and [privacy](docs/privacy.md).
+See [installation](installation.md), [OBS](obs.md), and [privacy](privacy.md).
 
 ## WaveBar 1.0
 
@@ -46,7 +46,7 @@ See [installation](docs/installation.md), [OBS](docs/obs.md), and [privacy](docs
 - Share the visual widget with OBS through a local Browser source.
 - Run the app from an extracted portable ZIP. The separate removal tool keeps shared personal data and downloaded models by default.
 
-See the [portable guide](docs/installation.md) and [privacy details](docs/privacy.md).
+See the [portable guide](installation.md) and [privacy details](privacy.md).
 
 #### Previous update check
 
