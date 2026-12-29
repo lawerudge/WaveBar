@@ -1,5 +1,19 @@
 # Changelog
 
+## WaveBar 1.2.1
+
+### Bug fixes and minor update
+
+- Added text gradients with ready-made presets and custom two-colour settings.
+- Update history can now be viewed offline in Settings.
+- Fixed WaveBar display in some games and improved fullscreen window detection.
+- Improved track switching and shuffle handling (shuffle issues are partially fixed).
+- Improved word synchronisation and WordSync version selection.
+- Optimised the code and reduced unnecessary background activity.
+- Improved updates: files are replaced in the same folder, preserving settings and existing shortcuts.
+
+[English](release-notes/1.2.1/README.en.md) · [Русский](release-notes/1.2.1/README.ru.md) · [简体中文](release-notes/1.2.1/README.zh-CN.md) · [Polski](release-notes/1.2.1/README.pl.md) · [Українська](release-notes/1.2.1/README.uk.md) · [Deutsch](release-notes/1.2.1/README.de.md) · [Español](release-notes/1.2.1/README.es.md) · [Français](release-notes/1.2.1/README.fr.md)
+
 ## WaveBar 1.2
 
 - **Playback progress.** Track changes discard stale playback positions and protect seeking from out-of-order observations. The displayed progress stays responsive to the active media session.

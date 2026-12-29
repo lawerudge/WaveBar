@@ -1,9 +1,10 @@
 * text=auto eol=lf
-# The source archive manifest covers the original bytes, including CRLF.
-App/** -text !eol
-Uninstaller/** -text !eol
-BUILD.md -text !eol
-PORTABLE-FILES.txt -text !eol
+# The corresponding-source manifest covers the reviewed original bytes.
+src/** -text !eol
+tools/ReleaseTools/** -text !eol
+tools/pack-source.py -text !eol
+tools/PORTABLE-FILES.txt -text !eol
+tools/source-layout/BUILD.md -text !eol
 SOURCE-SHA256.txt -text !eol
 LICENSE -text !eol
 legal/** -text !eol
@@ -12,7 +13,8 @@ legal/** -text !eol
 *.ttf binary
 *.mp4 binary
 *.bgra binary
+*.webp binary
 
 # Original third-party copyright notices are documentation, not application code.
-App/runtime-notices/Rust-Standard-Library-Copyright.html linguist-documentation
+src/App/runtime-notices/Rust-Standard-Library-Copyright.html linguist-documentation
 legal/English/runtime-notices/Rust-Standard-Library-Copyright.html linguist-documentation

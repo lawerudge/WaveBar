@@ -9,9 +9,9 @@ Remove account names, listening history, local paths and OBS links from screensh
 ## Propose a change
 
 1. Start a branch from the latest main branch. Keep each change focused.
-2. Follow [BUILD.md](../BUILD.md). Keep generated binaries, downloaded models, settings and local caches out of Git.
+2. Follow [BUILD.md](../docs/BUILD.md). Keep generated binaries, downloaded models, settings and local caches out of Git.
 3. Run checks relevant to the change. Describe what you tested and which players or Windows versions you used. If a check needs a live account, say whether you ran it.
-4. For documentation changes, check links in the [English](../README.md), [Russian](../README.ru.md) and [Simplified Chinese](../README.zh-CN.md) README files.
+4. For documentation changes, check links in the [English](../README.md), [Russian](../docs/readme/README.ru.md) and [Simplified Chinese](../docs/readme/README.zh-CN.md) README files.
 5. Explain the change and any remaining limitations in your pull request. Use fictional tracks and media you have permission to share in examples.
 
 The checksums in [SOURCE-SHA256.txt](../SOURCE-SHA256.txt) describe the reviewed corresponding-source archive. For a future release, review the exact source inventory again; keep published snapshots unchanged.

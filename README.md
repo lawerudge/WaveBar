@@ -1,139 +1,167 @@
-<p align="center">
-  <strong>English</strong> · <a href="./README.ru.md">Русский</a> · <a href="./README.zh-CN.md">简体中文</a>
-</p>
+<p align="center"><strong>English</strong> · <a href="./docs/readme/README.ru.md">Русский</a> · <a href="./docs/readme/README.zh-CN.md">简体中文</a><br>
+<a href="./docs/readme/README.pl.md">Polski</a> · <a href="./docs/readme/README.uk.md">Українська</a> · <a href="./docs/readme/README.de.md">Deutsch</a> · <a href="./docs/readme/README.es.md">Español</a> · <a href="./docs/readme/README.fr.md">Français</a></p>
 
 <p align="center"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/readme/hero-en-dark.webp">
   <source media="(prefers-color-scheme: light)" srcset="./docs/assets/readme/hero-en-light.webp">
-  <img src="./docs/assets/readme/hero-en-dark.webp" width="100%" alt="WaveBar player card above synced taskbar lyrics. Every track has a colour.">
+<img src="./docs/assets/readme/hero-en-dark.webp" width="100%" alt="WaveBar · Synced lyrics, translations and playback controls on your Windows taskbar.">
 </picture></p>
 
-<p align="center"><strong>Synced lyrics, translations and playback controls on the Windows taskbar.</strong></p>
+<p align="center"><strong>Synced lyrics, translations and playback controls on your Windows taskbar.</strong></p>
 
-**WaveBar 1.2 · Latest stable release**
+<p align="center"><a href="https://github.com/lawerudge/WaveBar/releases/latest"><img src="./docs/assets/readme/get-en.svg" alt="Get WaveBar for Windows"></a><br>
+<sub>Windows 10 / 11 x64 · Horizontal taskbar · Portable ZIP · Free and open source</sub></p>
 
-<p align="center"><strong><a href="https://github.com/lawerudge/WaveBar/releases/download/v1.2.0/WaveBar-1.2-Portable.zip">Download WaveBar 1.2 for Windows (portable)</a></strong></p>
+<p align="center"><a href="#wavebar-start">Installation</a> · <a href="#wb-demo">Demo</a> · <a href="#wb-players">Players</a> · <a href="#wb-gallery">Gallery</a> · <a href="#wb-help">Help</a> · <a href="https://github.com/lawerudge/WaveBar/releases">All releases</a></p>
 
-<p align="center">
-  <a href="https://github.com/lawerudge/WaveBar/releases">All releases</a> · <a href="#wavebar-start">Quick start</a> · <a href="https://github.com/lawerudge/WaveBar/issues">Report a problem</a>
-</p>
+<a name="get-started"></a>
 
-**Windows 10 / 11 x64** · Horizontal taskbar · Portable ZIP · Free to use · [GPL-3.0-or-later](./LICENSE)
+<a name="wavebar-start"></a>
 
-## What’s new in WaveBar 1.2
+## Installation
 
-- More responsive playback progress with stale positions discarded when tracks change.
-- Smooth album-art changes, centered playback controls and aligned Sync and translation buttons.
-- Auto, 60, 144, 240 and 360 FPS options, more natural particles, and steadier karaoke highlighting.
-- Better fullscreen detection, shuffle synchronization, browser-session handling and imported-font memory use.
+1. Open the [latest release](https://github.com/lawerudge/WaveBar/releases/latest). Under **Assets**, download the file ending in `Portable.zip`.
+2. Right-click the ZIP, choose **Extract All…** and select a new folder.
+3. Open the extracted folder, double-click `WaveBar.exe` and play a song.
 
-1.1 users can check for the signed 1.2 update from the version card in WaveBar.
+![Ready in three steps. · Download Portable.zip · Extract the archive · Run WaveBar.exe](./docs/assets/readme/install-en.webp)
+
+For web players, [connect your browser](./docs/browser-extension.md) first. Use the WaveBar icon in the system tray to open settings.
+
+<details>
+<summary>Windows warning or trouble starting WaveBar?</summary>
+
+Windows may show an unknown publisher warning because the executables are unsigned. Use the official release, keep Windows protection enabled and [verify the download](./docs/installation.md#check-the-download). Keep all extracted files together and run WaveBar outside the ZIP.
+
+[Installation guide](./docs/installation.md) · [Troubleshooting](./docs/troubleshooting.md)
+
+</details>
+
+<a name="wb-demo"></a>
 
 ## See WaveBar in action
 
-<img src="./docs/assets/readme/guided-preview.webp" width="100%" alt="WaveBar player card above synced taskbar lyrics">
+[![See WaveBar in action](./docs/assets/readme/guided-preview.webp)](./docs/assets/readme/guided-preview.mp4)
 
-<sub>Fictional tracks, original artwork. A 20-second silent, looping preview.</sub>
+[Watch the 20-second demo](./docs/assets/readme/guided-preview.mp4) · Silent preview with fictional tracks and original artwork.
 
-[Watch the silent MP4](./docs/assets/readme/guided-preview.mp4)
+<a name="wb-players"></a>
+
+## Supported players
+
+- **Desktop apps** — Start a song in Spotify, Apple Music or another player that shares playback information with Windows.
+- **Web players** — For YouTube Music and other supported sites, open **Connections** in WaveBar, follow the [extension guide](./docs/browser-extension.md) and reload the music tab.
+- **Experimental** — QQ Music and NetEase Cloud Music work only in the browser.
 
 ## From artwork to lyrics
 
 <table>
-<tr><td width="46%"><img src="./docs/assets/readme/track-1.webp" width="100%" alt="Colours from the cover"></td><td width="54%"><sub>Track 01</sub><h3>Colours from the cover</h3><p>Match the widget’s accent to the artwork, or keep a colour of your own.</p></td></tr>
-<tr><td width="54%"><sub>Track 02</sub><h3>Karaoke that follows each word</h3><p>Word Sync highlights words when their timestamps are available. With line timings only, follow the current line or use estimated word timing.</p></td><td width="46%"><img src="./docs/assets/readme/track-2.webp" width="100%" alt="Karaoke that follows each word"></td></tr>
-<tr><td width="46%"><img src="./docs/assets/readme/track-3.webp" width="100%" alt="Lyrics in two languages"></td><td width="54%"><sub>Track 03</sub><h3>Lyrics in two languages</h3><p>Read a translation under the original. Local translation needs a separate model download and Microsoft Visual C++ Runtime x64.</p></td></tr>
-<tr><td width="54%"><sub>Track 04</sub><h3>Profiles for different screens</h3><p>Save a font, cover shape and widget width as a profile. Choose from 13 built-in fonts or import your own.</p></td><td width="46%"><img src="./docs/assets/readme/track-4.webp" width="100%" alt="Profiles for different screens"></td></tr>
-<tr><td width="46%"><img src="./docs/assets/readme/track-5.webp" width="100%" alt="Playback at your fingertips"></td><td width="54%"><sub>Track 05</sub><h3>Playback at your fingertips</h3><p>Hover to open the player card. Pause, skip or adjust the volume without switching windows. Available controls depend on the player.</p></td></tr>
-<tr><td width="54%"><sub>Track 06</sub><h3>Lyrics in games and streams</h3><p>Use a borderless window for games; exclusive fullscreen support varies. OBS can show just the visual widget, without audio. Lyrics require a per-session acknowledgement and rights to broadcast the material.</p></td><td width="46%"><img src="./docs/assets/readme/track-6.webp" width="100%" alt="Lyrics in games and streams"></td></tr>
+<tr><td width="44%"><img src="./docs/assets/readme/track-2.webp" width="100%" alt="Follow each word"></td><td width="56%"><strong>Follow each word</strong><p>Word Sync highlights the word being sung. With line timings only, you can follow whole lines or use estimated word timings.</p></td></tr>
+<tr><td width="44%"><img src="./docs/assets/readme/track-3.webp" width="100%" alt="Read a translation"></td><td width="56%"><strong>Read a translation</strong><p>Display the translation alongside the original. Local translation requires a model download and Microsoft Visual C++ Runtime x64.</p><a href="./docs/translation.md">Set up translation</a></td></tr>
+<tr><td width="44%"><img src="./docs/assets/readme/track-5.webp" width="100%" alt="Control playback"></td><td width="56%"><strong>Control playback</strong><p>Hover over the widget to pause, skip or adjust the volume. Available controls depend on your player.</p></td></tr>
 </table>
+
+<details>
+<summary>Cover colours, profiles and streaming</summary>
+
+<table>
+<tr><td width="44%"><img src="./docs/assets/readme/track-1.webp" width="100%" alt="Match the cover"></td><td width="56%"><strong>Match the cover</strong><p>Match the accent colour to the cover or choose a fixed colour.</p></td></tr>
+<tr><td width="44%"><img src="./docs/assets/readme/track-4.webp" width="100%" alt="Save a profile"></td><td width="56%"><strong>Save a profile</strong><p>Save the font, cover shape and widget width together. Pick a built-in font or import your own.</p></td></tr>
+<tr><td width="44%"><img src="./docs/assets/readme/track-6.webp" width="100%" alt="Games and OBS"></td><td width="56%"><strong>Games and OBS</strong><p>Use borderless windowed mode for games. OBS receives the widget without audio. Only broadcast lyrics you have permission to share.</p><a href="./docs/obs.md">OBS guide</a></td></tr>
+</table>
+
+</details>
+
+<a name="wb-gallery"></a>
 
 ## Widget gallery
 
 <table>
 <tr><td width="50%"><img src="./docs/assets/readme/look-1.webp" width="100%" alt="Snow"><br><strong>Snow</strong><br><sub>Circle · Lora</sub></td><td width="50%"><img src="./docs/assets/readme/look-2.webp" width="100%" alt="Pixel type"><br><strong>Pixel type</strong><br><sub>Square · Pixelify Sans · Equalizer</sub></td></tr>
 <tr><td width="50%"><img src="./docs/assets/readme/look-3.webp" width="100%" alt="Halloween"><br><strong>Halloween</strong><br><sub>Square · Russo One</sub></td><td width="50%"><img src="./docs/assets/readme/look-4.webp" width="100%" alt="Karaoke"><br><strong>Karaoke</strong><br><sub>Rounded square · Rubik · Equalizer</sub></td></tr>
-<tr><td width="50%"><img src="./docs/assets/readme/look-5.webp" width="100%" alt="Northern lights"><br><strong>Northern lights</strong><br><sub>Circle · Cuprum</sub></td><td width="50%"><img src="./docs/assets/readme/look-6.webp" width="100%" alt="One word · light"><br><strong>One word · light</strong><br><sub>Rounded square · Rubik</sub></td></tr>
+<tr><td width="50%"><img src="./docs/assets/readme/look-5.webp" width="100%" alt="Northern lights"><br><strong>Northern lights</strong><br><sub>Circle · Cuprum</sub></td><td width="50%"><img src="./docs/assets/readme/look-6.webp" width="100%" alt="Single word · Light"><br><strong>Single word · Light</strong><br><sub>Rounded square · Rubik</sub></td></tr>
 </table>
 
-## Taskbar placement
+### Taskbar placement
 
-Choose the edge that fits your desktop.
+<table>
+<tr><td width="50%"><img src="./docs/assets/readme/edge-1.webp" width="100%" alt="Left edge"><br><strong>Left edge</strong></td><td width="50%"><img src="./docs/assets/readme/edge-2.webp" width="100%" alt="Right edge"><br><strong>Right edge</strong></td></tr>
+</table>
 
-<table><tr><td width="50%"><img src="./docs/assets/readme/edge-1.webp" width="100%" alt="Left edge"><br><strong>Left edge</strong></td><td width="50%"><img src="./docs/assets/readme/edge-2.webp" width="100%" alt="Right edge"><br><strong>Right edge</strong></td></tr></table>
+[Customise WaveBar](./docs/configuration.md)
 
-## Supported players
-
-Browser players need the WaveBar Music extension. Depending on your player, you can use desktop apps such as Spotify or Apple Music, or supported websites such as YouTube Music. QQ Music and NetEase Cloud Music support is experimental and limited to the web players.
-
-[Browser setup](./docs/browser-extension.md) · [Translation](./docs/translation.md) · [OBS](./docs/obs.md) · [Privacy](./docs/privacy.md) · [Troubleshooting](./docs/troubleshooting.md)
-
-<a name="wavebar-start"></a>
-
-## Get started
-
-1. [Download the portable ZIP](https://github.com/lawerudge/WaveBar/releases/download/v1.2.0/WaveBar-1.2-Portable.zip).
-2. Extract **all files** to a new folder. If WaveBar is already running, let its downloads finish and close it first.
-3. Open `WaveBar.exe`, play music in a compatible player and use the WaveBar icon in the system tray to open settings.
-
-No installer is needed. Windows may show an unsigned publisher warning; download only from the official release and keep Windows protection enabled. [Download verification and detailed guide](./docs/installation.md).
-
-**Updates.** WaveBar checks for updates automatically at startup. Click the version number above Feedback to check manually. A new stable version is installed only after signature verification and your confirmation. Upgrading from 1.0? Download and extract the complete 1.2 ZIP into a new folder.
+<a name="wb-help"></a>
 
 ## Common questions
 
 <details>
-<summary>How do I use a browser player?</summary>
+<summary>Why are the lyrics missing?</summary>
 
-Open Connections, choose your browser and follow the WaveBar Music guide. Review the extension permissions in your browser and reload the music tab.
+Check the artist and song title on the player card and retry. Some tracks have no synced lyrics. You can import timed LRC or SRT files.
 
-</details>
-
-<details>
-<summary>What if no lyrics appear?</summary>
-
-Check the song title and artist, then retry from the card. If you have timed lyrics, import an LRC or SRT file. Some tracks have no synced lyrics.
+[Troubleshooting](./docs/troubleshooting.md)
 
 </details>
 
 <details>
 <summary>What leaves my PC?</summary>
 
-Online lyrics searches can send the title, artist, album and duration to providers. After acknowledging the OBS notice, a connected OBS source may make a separate LRCLIB lookup using track metadata. Prepared local models run on your PC. If you enable the optional MyMemory fallback, it can receive untranslated excerpts of online lyrics and language codes. Imported local lyrics are excluded from that fallback.
+Online searches may send the track title, artist, album and duration to providers. Local models run on your PC. If you enable MyMemory as a fallback, it may receive untranslated excerpts of online lyrics and language codes. Imported lyrics are excluded.
+
+[Privacy](./docs/privacy.md)
 
 </details>
 
 <details>
 <summary>Can I show lyrics in OBS?</summary>
 
-OBS starts without lyrics until you acknowledge its warning for the current enabled session. A matching local LRC/SRT takes precedence; otherwise, an active OBS viewer may query LRCLIB when lyrics and online lookup are enabled. Other online sources and online translations are excluded from OBS, not the desktop widget. The acknowledgement does not grant broadcast rights. Use only material you are authorised to broadcast. [OBS guide](./docs/obs.md).
+Lyrics are off by default. Confirm the notice each session and check your broadcast rights. A matching local LRC or SRT file takes priority. If there is no matching file, an active OBS source can query LRCLIB when both lyrics and online search are enabled. Other online sources and online translations are excluded.
+
+[OBS guide](./docs/obs.md)
 
 </details>
 
 <details>
 <summary>How do I update or remove WaveBar?</summary>
 
-Verified official installations from 1.1 onward support in-place updates; local models and personal files are kept. If you move from 1.0, your old folder remains; reconnect the browser and autostart if the path changed. To uninstall, close WaveBar and run `Uninstall.exe` from its folder. Models and shared personal settings are kept by default; some settings and caches live outside the app folder. [Detailed guide](./docs/installation.md).
+WaveBar checks for updates at startup. Click the version number above Feedback to check manually. Supported official installations can update in place after signature verification and your confirmation.
+
+For a fresh copy, let downloads finish, close WaveBar and extract the complete ZIP to a new folder. Keep the old folder until you check profiles and models. If the path changes, reconnect your browser and set up autostart again.
+
+Close WaveBar and run `Uninstall.exe` in its folder. Local models and shared personal settings are kept by default.
+
+[Update and removal guide](./docs/installation.md#update-or-move)
 
 </details>
+
+[More questions](./docs/faq.md) · [Report a problem](https://github.com/lawerudge/WaveBar/issues) · [Release notes](./docs/CHANGELOG.md)
 
 ## Source and feedback
 
-[Build from source](./BUILD.md) · [Changelog](./docs/CHANGELOG.md) · [Licence](./LICENSE) · [Third-party notices](./legal/English/README.md)
+[Build from source](./docs/BUILD.md) · [Contributing](./.github/CONTRIBUTING.md) · [Security policy](./.github/SECURITY.md) · [GPL-3.0-or-later](./LICENSE) · [Third-party notices](./legal/English/README.md)
+
+Include your Windows and WaveBar versions, player and steps to reproduce the bug. Remove personal data and private OBS links first.
 
 <details>
-<summary>Repository map for developers</summary>
+<summary>Repository map</summary>
 
-- [`App/`](./App/) — the Windows application and its Rust source, resources and tests.
-- [`Updater/`](./Updater/) — the standalone update helper.
-- [`Uninstaller/`](./Uninstaller/) — the standalone removal tool.
-- [`ReleaseTools/`](./ReleaseTools/) — portable packaging and release verification tools.
-- [`docs/`](./docs/) — user guides and version history.
-- [`legal/`](./legal/) — licences and third-party notices.
-- [`.github/`](./.github/) — issue templates, [contribution guidelines](./.github/CONTRIBUTING.md) and [security policy](./.github/SECURITY.md).
+- [`src/App/`](./src/App/) — Application and Rust sources
+- [`src/Updater/`](./src/Updater/) — Updater
+- [`src/Uninstaller/`](./src/Uninstaller/) — Uninstaller
+- [`tools/ReleaseTools/`](./tools/ReleaseTools/) — Release tools
+- [`docs/`](./docs/) — Guides and changelog
+- [`legal/`](./legal/) — Licences and notices
+- [`.github/`](./.github/) — Issue templates and project guidelines
 
 </details>
 
-The portable ZIP includes the application, updater and removal-tool source in `Source/WaveBar-1.2-Source.zip`. The matching release also provides `WaveBar-1.2-Source.zip` and `WaveBar-1.2-Windows-Crate-Sources.zip` (67 exact Windows Cargo packages) separately with equivalent access at no charge; those source-only downloads are not needed to run WaveBar. WaveBar is distributed under GPL-3.0-or-later. The widget placement technique and parts of its design draw on [BatteryHub](https://github.com/ferloom/Wireless-Device-Battery-Monitor) by ferloom. Fonts, libraries and models have their own terms. Player marks remain the property of their respective holders, are excluded from the WaveBar source licence and identify the associated players. No affiliation, endorsement or additional permission is asserted. Access to lyrics does not itself confer rights to reproduce, translate or broadcast them. See [OBS](./docs/obs.md).
+<details>
+<summary>Source archives, licence and credits</summary>
 
-[Report a bug](https://github.com/lawerudge/WaveBar/issues) with your Windows and WaveBar versions, player and steps to reproduce. Remove personal information and private OBS links first. If WaveBar earns a spot on your taskbar, consider giving it a star.
+The portable ZIP contains the source for the app, updater and uninstaller under `Source`. The same release provides archives ending in `-Source.zip` and `-Windows-Crate-Sources.zip` separately at no charge. The latter includes the exact versions of the Cargo packages used for Windows. Only the portable ZIP is needed to run WaveBar.
+
+WaveBar is distributed under GPL-3.0-or-later. Widget placement and parts of its design draw on [BatteryHub](https://github.com/ferloom/Wireless-Device-Battery-Monitor) by ferloom. Fonts, libraries and models have their own terms. Player marks belong to their owners and are excluded from the app licence. They identify supported players without implying endorsement or affiliation. Access to lyrics does not grant broadcast rights.
+
+[OBS guide](./docs/obs.md)
+
+</details>
